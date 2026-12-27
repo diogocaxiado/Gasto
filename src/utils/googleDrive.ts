@@ -33,6 +33,7 @@ declare global {
           initTokenClient: (config: {
             client_id: string;
             scope: string;
+            prompt?: string;
             callback: (response: TokenClientResponse) => void;
             error_callback?: (err: { type: string; message?: string }) => void;
           }) => GoogleTokenClient;
@@ -78,7 +79,7 @@ export function loadGoogleIdentityScript(): Promise<void> {
 
 export async function requestGoogleAccessToken(
   clientId: string,
-  prompt: '' | 'consent' | 'select_account' = ''
+  prompt: '' | 'consent' | 'select_account' | 'select_account consent' = 'select_account'
 ): Promise<GoogleTokenSession> {
   await loadGoogleIdentityScript();
   const oauth2 = window.google?.accounts?.oauth2;
@@ -90,6 +91,7 @@ export async function requestGoogleAccessToken(
     const client = oauth2.initTokenClient({
       client_id: clientId,
       scope: DRIVE_SCOPE,
+      prompt: prompt || undefined,
       callback: (response) => {
         if (response.error || !response.access_token) {
           reject(

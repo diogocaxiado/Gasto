@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Cloud, CloudDownload, CloudUpload, Download, LogOut, Upload, X } from 'lucide-react';
+import { Cloud, CloudDownload, CloudUpload, Download, LogOut, RefreshCw, Upload, X } from 'lucide-react';
 import type { DriveSyncStatus } from '../hooks/useGoogleDriveSync';
 
 interface GoogleDriveProps {
@@ -14,6 +14,7 @@ interface GoogleDriveProps {
   statusMessage: string | null;
   lastSyncAt: Date | null;
   onConnect: () => void;
+  onSwitchAccount: () => void;
   onDisconnect: () => void;
   onUploadNow: () => void;
   onDownloadNow: () => void;
@@ -102,8 +103,9 @@ export function BackupModal({ isOpen, onClose, onExport, onImport, drive }: Back
               />
               <small className="drive-help-text">
                 Crie um Client ID (Aplicativo da Web) no Google Cloud Console com o escopo{' '}
-                <code>drive.appdata</code> ou defina <code>VITE_GOOGLE_CLIENT_ID</code> no{' '}
-                <code>.env</code>.
+                <code>drive.appdata</code>, autorize a origem{' '}
+                <code>{typeof window !== 'undefined' ? window.location.origin : ''}</code> e
+                defina <code>VITE_GOOGLE_CLIENT_ID</code> no ambiente de deploy.
               </small>
             </div>
           )}
@@ -127,6 +129,15 @@ export function BackupModal({ isOpen, onClose, onExport, onImport, drive }: Back
               >
                 <CloudDownload size={16} />
                 <span>Baixar do Drive</span>
+              </button>
+              <button
+                type="button"
+                className="secondary-action-btn"
+                onClick={drive.onSwitchAccount}
+                disabled={drive.status === 'syncing'}
+              >
+                <RefreshCw size={16} />
+                <span>Trocar conta Google</span>
               </button>
               <button
                 type="button"
