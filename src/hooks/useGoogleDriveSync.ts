@@ -245,6 +245,16 @@ export function useGoogleDriveSync({ data, onApplyRemoteData }: UseGoogleDriveSy
     setStatusMessage('Conta Google desconectada.');
   }, [session, persistSession]);
 
+  const switchAccount = useCallback(async () => {
+    if (session?.accessToken) {
+      revokeGoogleToken(session.accessToken);
+    }
+    persistSession(null);
+    driveFileIdRef.current = null;
+    autoSyncReadyRef.current = false;
+    await connect();
+  }, [session, persistSession, connect]);
+
   // Debounced auto-upload whenever local data changes while connected
   useEffect(() => {
     if (!isConnected || !autoSyncReadyRef.current) return;
@@ -272,6 +282,7 @@ export function useGoogleDriveSync({ data, onApplyRemoteData }: UseGoogleDriveSy
     statusMessage,
     lastSyncAt,
     connect,
+    switchAccount,
     disconnect,
     uploadNow: () => uploadCurrentData(data),
     downloadNow: downloadRemoteData

@@ -605,6 +605,7 @@ export function App() {
           statusMessage: drive.statusMessage,
           lastSyncAt: drive.lastSyncAt,
           onConnect: drive.connect,
+          onSwitchAccount: drive.switchAccount,
           onDisconnect: () => setPendingDelete({ kind: 'disconnectGoogle' }),
           onUploadNow: drive.uploadNow,
           onDownloadNow: drive.downloadNow
