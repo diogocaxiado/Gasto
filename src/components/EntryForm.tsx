@@ -20,6 +20,7 @@ import {
   parseAmountInput,
   shiftMonthKey
 } from '../utils/format';
+import { BankLogo } from './BankLogo';
 import { CategoryIcon } from './CategoryIcon';
 import { DatePickerInput } from './DatePickerInput';
 import { NumberStepper } from './NumberStepper';
@@ -426,7 +427,7 @@ export function EntryForm({
                               className="brand-badge"
                               style={{ backgroundColor: brandInfo.color }}
                             >
-                              {brandInfo.shortLabel}
+                              <BankLogo brand={brandInfo.id} size={17} />
                             </span>
                             <span>
                               {saved.label}

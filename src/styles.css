@@ -632,6 +632,7 @@ input[type='number'] {
   width: 34px;
   height: 34px;
   border-radius: 10px;
+  overflow: hidden;
   color: #fff;
   font-weight: 700;
   font-size: 0.72rem;
@@ -1106,6 +1107,7 @@ input[type='number'] {
   width: 24px;
   height: 24px;
   border-radius: 7px;
+  overflow: hidden;
   color: #fff;
   font-size: 0.65rem;
   font-weight: 700;

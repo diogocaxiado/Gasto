@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle, Utensils } from 'luc
 import { CARD_BRANDS, TYPE_LABELS } from '../constants';
 import type { CreditCardEntry, Transaction } from '../types';
 import { formatCurrency, formatShortDate } from '../utils/format';
+import { BankLogo } from './BankLogo';
 import { CategoryIcon } from './CategoryIcon';
 
 interface StatementListProps {
@@ -238,7 +239,7 @@ export function StatementList({
                           className="brand-avatar"
                           style={{ backgroundColor: item.brandColor }}
                         >
-                          {item.brandShort}
+                          <BankLogo brand={item.rawCard?.brand ?? 'other'} size={22} />
                         </div>
                       ) : (
                         <div
