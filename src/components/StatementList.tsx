@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle, Utensils } from 'lucide-react';
 import { CARD_BRANDS, TYPE_LABELS } from '../constants';
 import type { CreditCardEntry, Transaction } from '../types';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, formatShortDate } from '../utils/format';
+import { BankLogo } from './BankLogo';
 import { CategoryIcon } from './CategoryIcon';
 
 interface StatementListProps {
@@ -29,6 +30,9 @@ interface StatementItem {
   brandColor?: string;
   brandShort?: string;
   category?: string;
+  useVR?: boolean;
+  paidAt?: string;
+  createdAt: number;
   rawTx?: Transaction;
   rawCard?: CreditCardEntry;
 }
@@ -78,11 +82,14 @@ export function StatementList({
         subtitle: tx.category,
         amount: tx.amount,
         paid: tx.paid,
-        dateKey: tx.date || 'no-date',
+        dateKey: tx.paidAt || tx.date || 'no-date',
         installmentLabel: tx.installment
           ? `${tx.installment.current}/${tx.installment.total}`
           : undefined,
         category: tx.category,
+        useVR: tx.useVR,
+        paidAt: tx.paid ? tx.paidAt ?? tx.date : undefined,
+        createdAt: tx.createdAt,
         rawTx: tx
       });
     }
@@ -100,6 +107,8 @@ export function StatementList({
         dateKey: getCardDateKey(card, month),
         brandColor: brand.color,
         brandShort: brand.shortLabel,
+        paidAt: card.paid ? card.paymentDate : undefined,
+        createdAt: card.createdAt,
         rawCard: card
       });
     }
@@ -199,7 +208,7 @@ export function StatementList({
                   return (
                     <li
                       key={item.key}
-                      className={`item-card ${!isIncome && item.paid ? 'is-paid' : ''}`}
+                      className={`item-card ${!isIncome && item.paid ? 'is-paid' : ''} ${item.useVR ? 'is-vr' : ''}`}
                     >
                       <button
                         type="button"
@@ -230,10 +239,13 @@ export function StatementList({
                           className="brand-avatar"
                           style={{ backgroundColor: item.brandColor }}
                         >
-                          {item.brandShort}
+                          <BankLogo brand={item.rawCard?.brand ?? 'other'} size={22} />
                         </div>
                       ) : (
-                        <div className={`tx-type-avatar type-${item.kind}`} aria-hidden="true">
+                        <div
+                          className={`tx-type-avatar type-${item.kind} ${item.useVR ? 'is-vr' : ''}`}
+                          aria-hidden="true"
+                        >
                           <CategoryIcon
                             type={item.kind}
                             category={item.category ?? 'Outros'}
@@ -253,6 +265,12 @@ export function StatementList({
                         <div className="item-meta">
                           <span className={`tag kind-${item.kind}`}>{typeLabel}</span>
                           <span className="tag">{item.subtitle}</span>
+                          {item.useVR && (
+                            <span className="vr-pill">
+                              <Utensils size={11} />
+                              <span>Desconta VR/VT</span>
+                            </span>
+                          )}
                           {item.installmentLabel && (
                             <span className="installment-pill">{item.installmentLabel}</span>
                           )}
@@ -265,11 +283,57 @@ export function StatementList({
                                 ? 'Pago'
                                 : 'Planejado'}
                           </span>
+                          {item.paid && item.paidAt && (
+                            <span className="meta-date-done">
+                              {isIncome ? 'Recebido' : 'Pago'} em {formatShortDate(item.paidAt)}
+                            </span>
+                          )}
+                          <span className="meta-date">
+                            Criado em {formatShortDate(item.createdAt)}
+                          </span>
                         </div>
+                        {item.rawTx?.subItems && item.rawTx.subItems.length > 0 && (
+                          <ul className="tx-subitems-list">
+                            {item.rawTx.subItems.map((sub) => (
+                              <li key={sub.id} className="tx-subitem-row">
+                                <span>
+                                  {sub.title}
+                                  {sub.installment && (
+                                    <span className="installment-pill sub-badge">
+                                      {sub.installment.current}/{sub.installment.total}
+                                    </span>
+                                  )}
+                                  {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
+                                </span>
+                                <strong>{formatCurrency(sub.amount)}</strong>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {item.rawCard?.items && item.rawCard.items.length > 0 && (
+                          <ul className="tx-subitems-list">
+                            {item.rawCard.items.map((sub) => (
+                              <li key={sub.id} className="tx-subitem-row">
+                                <span>
+                                  {sub.title}
+                                  {sub.installment && (
+                                    <span className="installment-pill sub-badge">
+                                      {sub.installment.current}/{sub.installment.total}
+                                    </span>
+                                  )}
+                                  {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
+                                </span>
+                                <strong>{formatCurrency(sub.amount)}</strong>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
 
                       <div className="item-right">
-                        <span className={`item-amount ${isIncome ? 'income' : 'expense'}`}>
+                        <span
+                          className={`item-amount ${isIncome ? 'income' : item.useVR ? 'vr-expense' : 'expense'}`}
+                        >
                           {isIncome ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
                           {isIncome ? '+' : '-'} {formatCurrency(item.amount)}
                         </span>

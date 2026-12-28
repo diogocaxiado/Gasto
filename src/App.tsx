@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpCircle,
   BellRing,
   CalendarClock,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Cloud,
@@ -13,22 +14,32 @@ import {
   FileText,
   HelpCircle,
   Plus,
+  ShieldCheck,
   ShoppingBag
 } from 'lucide-react';
 import { BackupModal } from './components/BackupModal';
 import { CreditCardList } from './components/CreditCardList';
+import { DatePickerInput } from './components/DatePickerInput';
 import { EntryModal, type ModalMode } from './components/EntryModal';
+import { PrivacyModal } from './components/PrivacyModal';
 import { SavedCardsPanel } from './components/SavedCardsPanel';
 import { StatementList } from './components/StatementList';
 import { SummaryCard } from './components/SummaryCard';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { TransactionList } from './components/TransactionList';
+import { CARD_BRANDS } from './constants';
 import { useFinanceStore } from './hooks/useFinanceStore';
 import { useGoogleDriveSync } from './hooks/useGoogleDriveSync';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type { CreditCardEntry, SavedCardConfig, Transaction } from './types';
 import { getCardReminder } from './utils/cardReminders';
-import { formatCurrency, formatMonthLabel, getCurrentMonthKey, shiftMonthKey } from './utils/format';
+import {
+  formatCurrency,
+  formatMonthLabel,
+  getCurrentMonthKey,
+  getTodayIsoDate,
+  shiftMonthKey
+} from './utils/format';
 import { EMPTY_FINANCE_DATA } from './utils/storage';
 
 type ActiveTab = 'statement' | 'monthly' | 'occasional' | 'card' | 'income';
@@ -50,6 +61,8 @@ export function App() {
     upsertSavedCard,
     deleteSavedCard,
     copyMonthlyFromPreviousMonth,
+    copyRecurringIncomeFromPreviousMonth,
+    copyCardsFromMonth,
     exportBackup,
     importBackup,
     replaceAllData
@@ -77,10 +90,11 @@ export function App() {
   const [editingCard, setEditingCard] = useState<CreditCardEntry | null>(null);
   const [preselectedCardConfig, setPreselectedCardConfig] = useState<SavedCardConfig | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: 'transaction'; id: string; title: string; relatedCount: number }
     | { kind: 'card'; id: string; title: string }
-    | { kind: 'savedCard'; id: string; title: string }
+    | { kind: 'savedCard'; id: string; title: string; pendingMonths: string[] }
     | { kind: 'disconnectGoogle' }
     | null
   >(null);
@@ -88,11 +102,25 @@ export function App() {
     existing: CreditCardEntry;
     next: Omit<CreditCardEntry, 'id' | 'createdAt'>;
   } | null>(null);
+  const [pendingMarkPaid, setPendingMarkPaid] = useState<{
+    kind: 'transaction' | 'card';
+    id: string;
+    title: string;
+    isIncome: boolean;
+    date: string;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast(msg);
-    setTimeout(() => setToast(null), 2800);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3200);
   };
 
   const monthData = useMemo(() => {
@@ -114,6 +142,9 @@ export function App() {
     const receivedIncomeTotal = sumPaid(income);
     const pendingIncomeTotal = incomeTotal - receivedIncomeTotal;
 
+    const vrIncomeList = income.filter((t) => t.category === 'VR' || t.category === 'VR / VT');
+    const vrExpenseList = [...monthly, ...occasional].filter((t) => t.useVR);
+
     return {
       income,
       monthly,
@@ -122,6 +153,10 @@ export function App() {
       incomeTotal,
       receivedIncomeTotal,
       pendingIncomeTotal,
+      vrIncomeTotal: sum(vrIncomeList),
+      vrReceivedTotal: sumPaid(vrIncomeList),
+      vrExpensesTotal: sum(vrExpenseList),
+      vrPaidTotal: sumPaid(vrExpenseList),
       monthlyTotal: sum(monthly),
       occasionalTotal: sum(occasional),
       cardsTotal: sum(cards),
@@ -137,6 +172,17 @@ export function App() {
         .filter((r) => r.level !== 'none' && r.bannerMessage !== null),
     [monthData.cards]
   );
+
+  const availableCardMonths = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of data.cards) {
+      if (c.month === month) continue;
+      counts.set(c.month, (counts.get(c.month) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([m, count]) => ({ month: m, count }));
+  }, [data.cards, month]);
 
   const openNewModal = (mode?: ModalMode) => {
     setEditingTx(null);
@@ -171,16 +217,17 @@ export function App() {
   const handleSaveTransaction = (
     entry: Omit<Transaction, 'id' | 'createdAt'>,
     editingId?: string,
-    installments = 1
+    installments = 1,
+    startInstallment = 1
   ) => {
     if (editingId) {
       updateTransaction(editingId, entry);
       showToast('Lançamento atualizado.');
     } else {
-      addTransaction(entry, installments);
+      addTransaction(entry, installments, startInstallment);
       showToast(
         installments > 1
-          ? `${installments} parcelas lançadas (1/${installments} a ${installments}/${installments}).`
+          ? `Parcelas ${startInstallment}/${installments} a ${installments}/${installments} lançadas.`
           : 'Lançamento adicionado.'
       );
     }
@@ -225,6 +272,58 @@ export function App() {
     showToast('Ação desfeita. Valor anterior mantido.');
   };
 
+  const handleToggleTransactionPaid = (id: string) => {
+    const target = data.transactions.find((t) => t.id === id);
+    if (!target) return;
+    if (target.paid) {
+      toggleTransactionPaid(id);
+      return;
+    }
+    setPendingMarkPaid({
+      kind: 'transaction',
+      id,
+      title: target.title,
+      isIncome: target.type === 'income',
+      date: getTodayIsoDate()
+    });
+  };
+
+  const handleToggleCardPaid = (id: string) => {
+    const target = data.cards.find((c) => c.id === id);
+    if (!target) return;
+    if (target.paid) {
+      toggleCardPaid(id);
+      return;
+    }
+    setPendingMarkPaid({
+      kind: 'card',
+      id,
+      title: target.label,
+      isIncome: false,
+      date: getTodayIsoDate()
+    });
+  };
+
+  const handleConfirmMarkPaid = () => {
+    if (!pendingMarkPaid) return;
+    if (pendingMarkPaid.kind === 'transaction') {
+      updateTransaction(pendingMarkPaid.id, {
+        paid: true,
+        paidAt: pendingMarkPaid.date || getTodayIsoDate()
+      });
+      showToast(
+        pendingMarkPaid.isIncome ? 'Entrada marcada como recebida!' : 'Gasto marcado como pago!'
+      );
+    } else {
+      updateCard(pendingMarkPaid.id, {
+        paid: true,
+        paymentDate: pendingMarkPaid.date || getTodayIsoDate()
+      });
+      showToast(`Fatura ${pendingMarkPaid.title} marcada como paga!`);
+    }
+    setPendingMarkPaid(null);
+  };
+
   const handleRequestDeleteTransaction = (id: string) => {
     const relatedCount = getRelatedTransactionCount(id);
     const target = data.transactions.find((t) => t.id === id);
@@ -247,10 +346,27 @@ export function App() {
 
   const handleRequestDeleteSavedCard = (id: string) => {
     const target = (data.savedCards ?? []).find((c) => c.id === id);
+    if (!target) return;
+
+    const normalizedLabel = target.label.trim().toLowerCase();
+    const pendingMonths = Array.from(
+      new Set(
+        data.cards
+          .filter(
+            (c) =>
+              !c.paid &&
+              c.brand === target.brand &&
+              c.label.trim().toLowerCase() === normalizedLabel
+          )
+          .map((c) => formatMonthLabel(c.month))
+      )
+    );
+
     setPendingDelete({
       kind: 'savedCard',
       id,
-      title: target?.label ?? 'este cartão'
+      title: target.label,
+      pendingMonths
     });
   };
 
@@ -288,6 +404,15 @@ export function App() {
     }
   };
 
+  const handleCopyPreviousIncome = () => {
+    const count = copyRecurringIncomeFromPreviousMonth(month);
+    if (count > 0) {
+      showToast(`${count} entrada(s) fixa(s) copiada(s)!`);
+    } else {
+      showToast('Nenhuma entrada fixa nova encontrada no mês anterior.');
+    }
+  };
+
   const handleDismissWelcome = () => {
     try {
       localStorage.setItem(WELCOME_SEEN_KEY, '1');
@@ -298,7 +423,15 @@ export function App() {
   };
 
   if (showWelcome) {
-    return <WelcomeScreen onStart={handleDismissWelcome} />;
+    return (
+      <>
+        <WelcomeScreen
+          onStart={handleDismissWelcome}
+          onOpenPrivacy={() => setPrivacyOpen(true)}
+        />
+        <PrivacyModal isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      </>
+    );
   }
 
   return (
@@ -352,6 +485,15 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
+              onClick={() => setPrivacyOpen(true)}
+              aria-label="Política de Privacidade"
+              title="Privacidade"
+            >
+              <ShieldCheck size={19} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               onClick={() => setShowWelcome(true)}
               aria-label="Como funciona o app"
               title="Como funciona"
@@ -396,10 +538,7 @@ export function App() {
               <button
                 type="button"
                 className="alert-pay-btn"
-                onClick={() => {
-                  toggleCardPaid(card.id);
-                  showToast(`Fatura ${card.label} marcada como paga!`);
-                }}
+                onClick={() => handleToggleCardPaid(card.id)}
               >
                 Marcar paga
               </button>
@@ -414,6 +553,10 @@ export function App() {
             incomeTotal={monthData.incomeTotal}
             receivedIncomeTotal={monthData.receivedIncomeTotal}
             pendingIncomeTotal={monthData.pendingIncomeTotal}
+            vrIncomeTotal={monthData.vrIncomeTotal}
+            vrReceivedTotal={monthData.vrReceivedTotal}
+            vrExpensesTotal={monthData.vrExpensesTotal}
+            vrPaidTotal={monthData.vrPaidTotal}
             monthlyTotal={monthData.monthlyTotal}
             occasionalTotal={monthData.occasionalTotal}
             cardsTotal={monthData.cardsTotal}
@@ -499,8 +642,8 @@ export function App() {
                 ...monthData.occasional
               ]}
               cards={monthData.cards}
-              onToggleTransactionPaid={toggleTransactionPaid}
-              onToggleCardPaid={toggleCardPaid}
+              onToggleTransactionPaid={handleToggleTransactionPaid}
+              onToggleCardPaid={handleToggleCardPaid}
               onEditTransaction={handleEditTransaction}
               onEditCard={handleEditCard}
             />
@@ -511,7 +654,7 @@ export function App() {
               type="monthly"
               items={monthData.monthly}
               emptyMessage="Nenhum gasto mensal neste mês (ex: planos, internet, aluguel)."
-              onTogglePaid={toggleTransactionPaid}
+              onTogglePaid={handleToggleTransactionPaid}
               onEdit={handleEditTransaction}
               onDelete={handleRequestDeleteTransaction}
               onCopyPrevious={handleCopyPrevious}
@@ -523,7 +666,7 @@ export function App() {
               type="occasional"
               items={monthData.occasional}
               emptyMessage="Nenhum gasto ocasional lançado neste mês."
-              onTogglePaid={toggleTransactionPaid}
+              onTogglePaid={handleToggleTransactionPaid}
               onEdit={handleEditTransaction}
               onDelete={handleRequestDeleteTransaction}
             />
@@ -541,8 +684,43 @@ export function App() {
                 onLaunchBill={handleLaunchBillForSavedCard}
               />
               <CreditCardList
+                month={month}
                 cards={monthData.cards}
-                onTogglePaid={toggleCardPaid}
+                availableMonths={availableCardMonths}
+                onCopyFromMonth={(sourceMonth) => {
+                  const count = copyCardsFromMonth(sourceMonth, month);
+                  if (count > 0) {
+                    showToast(
+                      `${count} cartão(ões) copiado(s) de ${formatMonthLabel(sourceMonth)}!`
+                    );
+                  } else {
+                    showToast('Todos os cartões desse mês já foram lançados.');
+                  }
+                }}
+                onCopyDescriptions={async (card) => {
+                  if (!card.items?.length) return;
+                  const brandName =
+                    CARD_BRANDS.find((b) => b.id === card.brand)?.name ?? 'Cartão';
+                  const lines = [
+                    `${card.label} (${brandName}) - ${formatMonthLabel(card.month)}`,
+                    ...card.items.map((sub) => {
+                      const badge = sub.installment
+                        ? ` (${sub.installment.current}/${sub.installment.total})`
+                        : sub.recurring
+                          ? ' (Fixo)'
+                          : '';
+                      return `• ${sub.title}${badge}: ${formatCurrency(sub.amount)}`;
+                    }),
+                    `Total: ${formatCurrency(card.amount)}`
+                  ];
+                  try {
+                    await navigator.clipboard.writeText(lines.join('\n'));
+                    showToast('Descrições da fatura copiadas!');
+                  } catch {
+                    showToast('Não foi possível copiar para a área de transferência.');
+                  }
+                }}
+                onTogglePaid={handleToggleCardPaid}
                 onEdit={handleEditCard}
                 onDelete={handleRequestDeleteCard}
               />
@@ -554,9 +732,10 @@ export function App() {
               type="income"
               items={monthData.income}
               emptyMessage="Nenhuma entrada registrada neste mês."
-              onTogglePaid={toggleTransactionPaid}
+              onTogglePaid={handleToggleTransactionPaid}
               onEdit={handleEditTransaction}
               onDelete={handleRequestDeleteTransaction}
+              onCopyPrevious={handleCopyPreviousIncome}
             />
           )}
           </section>
@@ -581,6 +760,7 @@ export function App() {
         editingCard={editingCard}
         preselectedCardConfig={preselectedCardConfig}
         savedCards={data.savedCards ?? []}
+        allCards={data.cards}
         onClose={() => setModalOpen(false)}
         onSaveTransaction={handleSaveTransaction}
         onSaveCard={handleSaveCard}
@@ -591,6 +771,7 @@ export function App() {
       <BackupModal
         isOpen={backupOpen}
         onClose={() => setBackupOpen(false)}
+        onOpenPrivacy={() => setPrivacyOpen(true)}
         onExport={exportBackup}
         onImport={importBackup}
         drive={{
@@ -627,9 +808,11 @@ export function App() {
               <h3>
                 {pendingDelete.kind === 'disconnectGoogle'
                   ? 'Desconectar conta Google?'
-                  : pendingDelete.kind === 'transaction' && pendingDelete.relatedCount > 1
-                    ? 'Remover de todos os meses?'
-                    : 'Confirmar remoção'}
+                  : pendingDelete.kind === 'savedCard' && pendingDelete.pendingMonths.length > 0
+                    ? 'Cartão com fatura pendente'
+                    : pendingDelete.kind === 'transaction' && pendingDelete.relatedCount > 1
+                      ? 'Remover de todos os meses?'
+                      : 'Confirmar remoção'}
               </h3>
   </div>
             <p className="confirm-text">
@@ -650,10 +833,18 @@ export function App() {
                   Tem certeza que deseja remover a fatura do cartão{' '}
                   <strong>{pendingDelete.title}</strong> deste mês?
                 </>
+              ) : pendingDelete.kind === 'savedCard' && pendingDelete.pendingMonths.length > 0 ? (
+                <>
+                  Não é possível remover o cartão <strong>{pendingDelete.title}</strong> porque ele
+                  possui fatura <strong>pendente em aberto</strong> em{' '}
+                  <strong>{pendingDelete.pendingMonths.join(', ')}</strong>. Marque a fatura como
+                  paga antes de remover.
+                </>
               ) : pendingDelete.kind === 'savedCard' ? (
                 <>
                   Tem certeza que deseja remover o cartão configurado{' '}
-                  <strong>{pendingDelete.title}</strong>?
+                  <strong>{pendingDelete.title}</strong>? O histórico de faturas nos meses
+                  anteriores continuará listado normalmente.
                 </>
               ) : (
                 <>
@@ -663,24 +854,36 @@ export function App() {
               )}
             </p>
             <div className="form-actions">
-              <button
-                type="button"
-                className="cancel-edit-btn"
-                onClick={() => setPendingDelete(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="danger-confirm-btn"
-                onClick={handleConfirmDelete}
-              >
-                {pendingDelete.kind === 'disconnectGoogle'
-                  ? 'Desconectar e limpar'
-                  : pendingDelete.kind === 'transaction' && pendingDelete.relatedCount > 1
-                    ? 'Apagar de todos'
-                    : 'Remover'}
-              </button>
+              {pendingDelete.kind === 'savedCard' && pendingDelete.pendingMonths.length > 0 ? (
+                <button
+                  type="button"
+                  className="submit-btn"
+                  onClick={() => setPendingDelete(null)}
+                >
+                  Entendi
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="cancel-edit-btn"
+                    onClick={() => setPendingDelete(null)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="danger-confirm-btn"
+                    onClick={handleConfirmDelete}
+                  >
+                    {pendingDelete.kind === 'disconnectGoogle'
+                      ? 'Desconectar e limpar'
+                      : pendingDelete.kind === 'transaction' && pendingDelete.relatedCount > 1
+                        ? 'Apagar de todos'
+                        : 'Remover'}
+                  </button>
+                </>
+              )}
   </div>
 </div>
         </div>
@@ -727,7 +930,65 @@ export function App() {
         </div>
       )}
 
-      {toast && <div className="toast">{toast}</div>}
+      {pendingMarkPaid && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingMarkPaid(null)}
+        >
+          <div className="modal-sheet confirm-sheet mark-paid-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="confirm-header">
+              <h3>
+                {pendingMarkPaid.isIncome
+                  ? 'Confirmar recebimento'
+                  : 'Confirmar pagamento'}
+              </h3>
+            </div>
+            <p className="confirm-text">
+              Informe a data em que <strong>{pendingMarkPaid.title}</strong> foi{' '}
+              {pendingMarkPaid.isIncome ? 'recebido' : 'pago'}:
+            </p>
+            <div className="form-group">
+              <label htmlFor="mark-paid-date">
+                {pendingMarkPaid.isIncome ? 'Data do recebimento' : 'Data do pagamento'}
+              </label>
+              <DatePickerInput
+                id="mark-paid-date"
+                value={pendingMarkPaid.date}
+                onChange={(nextDate) =>
+                  setPendingMarkPaid((prev) => (prev ? { ...prev, date: nextDate } : null))
+                }
+              />
+            </div>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="cancel-edit-btn"
+                onClick={() => setPendingMarkPaid(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="submit-btn"
+                onClick={handleConfirmMarkPaid}
+              >
+                {pendingMarkPaid.isIncome ? 'Confirmar recebimento' : 'Confirmar pagamento'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PrivacyModal isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <CheckCircle2 size={17} className="toast-icon" />
+          <span>{toast}</span>
+        </div>
+      )}
     </div>
   );
 }

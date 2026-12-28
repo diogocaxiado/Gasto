@@ -13,6 +13,7 @@ import {
   Receipt,
   Repeat,
   RotateCcw,
+  Shirt,
   ShoppingBag,
   ShoppingCart,
   TrendingUp,
@@ -33,6 +34,9 @@ export function CategoryIcon({ type, category, size = 16 }: CategoryIconProps) {
     // Entradas
     case 'Salário':
       return <Briefcase size={size} />;
+    case 'VR':
+    case 'VR / VT':
+      return <Utensils size={size} />;
     case 'Freelance':
       return <Laptop size={size} />;
     case 'Renda Extra':
@@ -63,6 +67,8 @@ export function CategoryIcon({ type, category, size = 16 }: CategoryIconProps) {
       return <Pill size={size} />;
     case 'Compras':
       return <ShoppingBag size={size} />;
+    case 'Roupas':
+      return <Shirt size={size} />;
     case 'Transporte':
     case 'Transporte / Uber':
       return <Car size={size} />;

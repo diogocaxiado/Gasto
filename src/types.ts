@@ -19,6 +19,17 @@ export interface InstallmentInfo {
   groupId: string;
 }
 
+export interface TransactionSubItem {
+  id: string;
+  title: string;
+  amount: number;
+  installment?: {
+    current: number;
+    total: number;
+  };
+  recurring?: boolean;
+}
+
 export interface Transaction {
   id: string;
   month: string; // YYYY-MM
@@ -26,9 +37,15 @@ export interface Transaction {
   title: string;
   amount: number;
   category: string;
-  date?: string; // YYYY-MM-DD
+  date?: string; // YYYY-MM-DD (data prevista / referência)
+  paidAt?: string; // YYYY-MM-DD (data em que foi pago/recebido)
   paid: boolean;
+  useVR?: boolean;
+  vrDaily?: number;
+  vrDays?: number;
+  groupId?: string;
   installment?: InstallmentInfo;
+  subItems?: TransactionSubItem[];
   createdAt: number;
 }
 
@@ -42,6 +59,7 @@ export interface CreditCardEntry {
   dueDay?: number;
   paymentDate?: string; // YYYY-MM-DD
   paid: boolean;
+  items?: TransactionSubItem[];
   createdAt: number;
 }
 

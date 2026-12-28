@@ -7,7 +7,21 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.svg', 'pwa-192x192.svg', 'pwa-512x512.svg'],
+      includeAssets: [
+        'favicon.svg',
+        'apple-touch-icon.svg',
+        'pwa-192x192.svg',
+        'pwa-512x512.svg',
+        'cards/bradesco.jpg',
+        'cards/btg.jpg',
+        'cards/c6.jpg',
+        'cards/caixa.jpg',
+        'cards/inter.jpg',
+        'cards/itau.jpg',
+        'cards/mercadopago.jpg',
+        'cards/nubank.jpg',
+        'cards/picpay.jpg'
+      ],
       manifest: {
         name: 'Gasto — Controle Financeiro',
         short_name: 'Gasto',
@@ -35,7 +49,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,ico,woff2}'],
         runtimeCaching: []
       }
     })

@@ -12,14 +12,16 @@ interface EntryModalProps {
   editingCard: CreditCardEntry | null;
   preselectedCardConfig?: SavedCardConfig | null;
   savedCards?: SavedCardConfig[];
+  allCards?: CreditCardEntry[];
   onClose: () => void;
   onSaveTransaction: (
     entry: Omit<Transaction, 'id' | 'createdAt'>,
     editingId?: string,
-    installments?: number
+    installments?: number,
+    startInstallment?: number
   ) => void;
   onSaveCard: (entry: Omit<CreditCardEntry, 'id' | 'createdAt'>, editingId?: string) => void;
-  onSaveCardConfig?: (config: Omit<SavedCardConfig, 'id'>) => void;
+  onSaveCardConfig?: (config: Omit<SavedCardConfig, 'id'>, editingId?: string) => void;
   onDeleteSavedCard?: (id: string) => void;
 }
 
@@ -31,6 +33,7 @@ export function EntryModal({
   editingCard,
   preselectedCardConfig = null,
   savedCards = [],
+  allCards = [],
   onClose,
   onSaveTransaction,
   onSaveCard,
@@ -58,6 +61,7 @@ export function EntryModal({
           editingCard={editingCard}
           preselectedCardConfig={preselectedCardConfig}
           savedCards={savedCards}
+          allCards={allCards}
           autoFocusAmountOrTitle
           onSaveTransaction={onSaveTransaction}
           onSaveCard={onSaveCard}

@@ -1,5 +1,11 @@
 import { STORAGE_KEY } from '../constants';
-import type { CreditCardEntry, FinanceData, SavedCardConfig, Transaction } from '../types';
+import type {
+  CreditCardEntry,
+  FinanceData,
+  SavedCardConfig,
+  Transaction,
+  TransactionSubItem
+} from '../types';
 
 const BACKUP_STORAGE_KEY = `${STORAGE_KEY}_backup`;
 const IDB_NAME = 'gasto-finance-db';
@@ -12,6 +18,33 @@ export const EMPTY_FINANCE_DATA: FinanceData = {
   cards: [],
   savedCards: []
 };
+
+function sanitizeSubItems(raw: unknown): TransactionSubItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list = raw
+    .filter(
+      (s): s is TransactionSubItem =>
+        Boolean(s) &&
+        typeof s === 'object' &&
+        typeof s.id === 'string' &&
+        typeof s.title === 'string' &&
+        typeof s.amount === 'number' &&
+        Number.isFinite(s.amount)
+    )
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      amount: s.amount,
+      installment:
+        s.installment &&
+        typeof s.installment.current === 'number' &&
+        typeof s.installment.total === 'number'
+          ? { current: s.installment.current, total: s.installment.total }
+          : undefined,
+      recurring: Boolean(s.recurring) || undefined
+    }));
+  return list.length > 0 ? list : undefined;
+}
 
 function sanitizeTransaction(raw: unknown): Transaction | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -30,6 +63,8 @@ function sanitizeTransaction(raw: unknown): Transaction | null {
       ? { current: inst.current, total: inst.total, groupId: inst.groupId }
       : undefined;
 
+  const validSubItems = sanitizeSubItems(item.subItems);
+
   return {
     id: item.id,
     month: item.month,
@@ -38,8 +73,16 @@ function sanitizeTransaction(raw: unknown): Transaction | null {
     amount,
     category: typeof item.category === 'string' ? item.category : 'Outros',
     date: typeof item.date === 'string' ? item.date : undefined,
+    paidAt: typeof item.paidAt === 'string' ? item.paidAt : undefined,
     paid: Boolean(item.paid),
+    useVR: Boolean(item.useVR),
+    vrDaily:
+      typeof item.vrDaily === 'number' && Number.isFinite(item.vrDaily) ? item.vrDaily : undefined,
+    vrDays:
+      typeof item.vrDays === 'number' && Number.isFinite(item.vrDays) ? item.vrDays : undefined,
+    groupId: typeof item.groupId === 'string' ? item.groupId : undefined,
     installment: validInstallment,
+    subItems: validSubItems && validSubItems.length > 0 ? validSubItems : undefined,
     createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now()
   };
 }
@@ -64,6 +107,7 @@ function sanitizeCard(raw: unknown): CreditCardEntry | null {
     dueDay: typeof item.dueDay === 'number' && Number.isFinite(item.dueDay) ? item.dueDay : undefined,
     paymentDate: typeof item.paymentDate === 'string' ? item.paymentDate : undefined,
     paid: Boolean(item.paid),
+    items: sanitizeSubItems(item.items),
     createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now()
   };
 }
