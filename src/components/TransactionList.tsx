@@ -76,87 +76,91 @@ export function TransactionList({
                 <CategoryIcon type={type} category={item.category} size={17} />
               </div>
 
-              <div className="item-info" onClick={() => onEdit(item)}>
-                <strong className="item-title">{item.title}</strong>
-                <div className="item-meta">
-                  <span className="tag">{item.category}</span>
-                  {item.useVR && (
-                    <span className="vr-pill">
-                      <Utensils size={11} />
-                      <span>Desconta VR/VT</span>
+              <div className="item-body" onClick={() => onEdit(item)}>
+                <div className="item-info">
+                  <strong className="item-title">{item.title}</strong>
+                  <div className="item-meta">
+                    <span className="tag">{item.category}</span>
+                    {item.useVR && (
+                      <span className="vr-pill">
+                        <Utensils size={11} />
+                        <span>Desconta VR/VT</span>
+                      </span>
+                    )}
+                    {item.installment && (
+                      <span className="installment-pill">
+                        {item.installment.current}/{item.installment.total}
+                      </span>
+                    )}
+                    <span className={`status-pill ${item.paid ? 'paid' : 'planned'}`}>
+                      {isIncome
+                        ? item.paid
+                          ? 'Recebido'
+                          : 'Aguardando'
+                        : item.paid
+                          ? 'Pago'
+                          : 'Planejado'}
                     </span>
-                  )}
-                  {item.installment && (
-                    <span className="installment-pill">
-                      {item.installment.current}/{item.installment.total}
+                  </div>
+                  <div className="item-dates">
+                    {!item.paid && item.date && (
+                      <span className="meta-date">Previsto {formatShortDate(item.date)}</span>
+                    )}
+                    {item.paid && (item.paidAt || item.date) && (
+                      <span className="meta-date-done">
+                        {isIncome ? 'Recebido' : 'Pago'} em{' '}
+                        {formatShortDate(item.paidAt ?? item.date!)}
+                      </span>
+                    )}
+                    <span className="meta-date">
+                      Criado em {formatShortDate(item.createdAt)}
                     </span>
+                  </div>
+                  {item.subItems && item.subItems.length > 0 && (
+                    <ul className="tx-subitems-list">
+                      {item.subItems.map((sub) => (
+                        <li key={sub.id} className="tx-subitem-row">
+                          <span>
+                            {sub.title}
+                            {sub.installment && (
+                              <span className="installment-pill sub-badge">
+                                {sub.installment.current}/{sub.installment.total}
+                              </span>
+                            )}
+                            {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
+                          </span>
+                          <strong>{formatCurrency(sub.amount)}</strong>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                  <span className={`status-pill ${item.paid ? 'paid' : 'planned'}`}>
-                    {isIncome
-                      ? item.paid
-                        ? 'Recebido'
-                        : 'Aguardando'
-                      : item.paid
-                        ? 'Pago'
-                        : 'Planejado'}
-                  </span>
-                  {!item.paid && item.date && (
-                    <span className="meta-date">Previsto {formatShortDate(item.date)}</span>
-                  )}
-                  {item.paid && (item.paidAt || item.date) && (
-                    <span className="meta-date-done">
-                      {isIncome ? 'Recebido' : 'Pago'} em{' '}
-                      {formatShortDate(item.paidAt ?? item.date!)}
-                    </span>
-                  )}
-                  <span className="meta-date">
-                    Criado em {formatShortDate(item.createdAt)}
-                  </span>
                 </div>
-                {item.subItems && item.subItems.length > 0 && (
-                  <ul className="tx-subitems-list">
-                    {item.subItems.map((sub) => (
-                      <li key={sub.id} className="tx-subitem-row">
-                        <span>
-                          {sub.title}
-                          {sub.installment && (
-                            <span className="installment-pill sub-badge">
-                              {sub.installment.current}/{sub.installment.total}
-                            </span>
-                          )}
-                          {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
-                        </span>
-                        <strong>{formatCurrency(sub.amount)}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
 
-              <div className="item-right">
-                <span
-                  className={`item-amount ${type === 'income' ? 'income' : item.useVR ? 'vr-expense' : 'expense'}`}
-                >
-                  {type === 'income' ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
-                  {type === 'income' ? '+' : '-'} {formatCurrency(item.amount)}
-                </span>
-                <div className="item-actions">
-                  <button
-                    type="button"
-                    className="icon-btn-sm"
-                    onClick={() => onEdit(item)}
-                    aria-label="Editar"
+                <div className="item-right" onClick={(event) => event.stopPropagation()}>
+                  <span
+                    className={`item-amount ${type === 'income' ? 'income' : item.useVR ? 'vr-expense' : 'expense'}`}
                   >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn-sm danger"
-                    onClick={() => onDelete(item.id)}
-                    aria-label="Excluir"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                    {type === 'income' ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
+                    {type === 'income' ? '+' : '-'} {formatCurrency(item.amount)}
+                  </span>
+                  <div className="item-actions">
+                    <button
+                      type="button"
+                      className="icon-btn-sm"
+                      onClick={() => onEdit(item)}
+                      aria-label="Editar"
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn-sm danger"
+                      onClick={() => onDelete(item.id)}
+                      aria-label="Excluir"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </li>

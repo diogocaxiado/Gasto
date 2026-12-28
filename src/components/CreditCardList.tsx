@@ -107,81 +107,85 @@ export function CreditCardList({
                   <BankLogo brand={brand.id} size={22} />
                 </div>
 
-                <div className="item-info" onClick={() => onEdit(card)}>
-                  <strong className="item-title">{card.label}</strong>
-                  <div className="item-meta">
-                    <span className="tag">{brand.name}</span>
-                    <span className={`status-pill ${card.paid ? 'paid' : 'planned'}`}>
-                      {card.paid ? 'Pago' : 'Planejado'}
-                    </span>
-                    {reminder.badgeText && (
-                      <span className={`reminder-pill level-${reminder.level}`}>
-                        {reminder.badgeText}
+                <div className="item-body" onClick={() => onEdit(card)}>
+                  <div className="item-info">
+                    <strong className="item-title">{card.label}</strong>
+                    <div className="item-meta">
+                      <span className="tag">{brand.name}</span>
+                      <span className={`status-pill ${card.paid ? 'paid' : 'planned'}`}>
+                        {card.paid ? 'Pago' : 'Planejado'}
                       </span>
-                    )}
-                    {card.closingDay && card.closingDay !== card.dueDay && (
-                      <span className="meta-date">Fecha dia {card.closingDay}</span>
-                    )}
-                    {card.dueDay && <span className="meta-date">Vence dia {card.dueDay}</span>}
-                    {card.paid && card.paymentDate && (
-                      <span className="meta-date-done">
-                        Pago em {formatShortDate(card.paymentDate)}
+                      {reminder.badgeText && (
+                        <span className={`reminder-pill level-${reminder.level}`}>
+                          {reminder.badgeText}
+                        </span>
+                      )}
+                    </div>
+                    <div className="item-dates">
+                      {card.closingDay && card.closingDay !== card.dueDay && (
+                        <span className="meta-date">Fecha dia {card.closingDay}</span>
+                      )}
+                      {card.dueDay && <span className="meta-date">Vence dia {card.dueDay}</span>}
+                      {card.paid && card.paymentDate && (
+                        <span className="meta-date-done">
+                          Pago em {formatShortDate(card.paymentDate)}
+                        </span>
+                      )}
+                      <span className="meta-date">
+                        Criado em {formatShortDate(card.createdAt)}
                       </span>
+                    </div>
+                    {card.items && card.items.length > 0 && (
+                      <ul className="tx-subitems-list">
+                        {card.items.map((sub) => (
+                          <li key={sub.id} className="tx-subitem-row">
+                            <span>
+                              {sub.title}
+                              {sub.installment && (
+                                <span className="installment-pill sub-badge">
+                                  {sub.installment.current}/{sub.installment.total}
+                                </span>
+                              )}
+                              {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
+                            </span>
+                            <strong>{formatCurrency(sub.amount)}</strong>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                    <span className="meta-date">
-                      Criado em {formatShortDate(card.createdAt)}
-                    </span>
                   </div>
-                  {card.items && card.items.length > 0 && (
-                    <ul className="tx-subitems-list">
-                      {card.items.map((sub) => (
-                        <li key={sub.id} className="tx-subitem-row">
-                          <span>
-                            {sub.title}
-                            {sub.installment && (
-                              <span className="installment-pill sub-badge">
-                                {sub.installment.current}/{sub.installment.total}
-                              </span>
-                            )}
-                            {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
-                          </span>
-                          <strong>{formatCurrency(sub.amount)}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
 
-                <div className="item-right">
-                  <span className="item-amount expense">- {formatCurrency(card.amount)}</span>
-                  <div className="item-actions">
-                    {card.items && card.items.length > 0 && onCopyDescriptions && (
+                  <div className="item-right" onClick={(event) => event.stopPropagation()}>
+                    <span className="item-amount expense">- {formatCurrency(card.amount)}</span>
+                    <div className="item-actions">
+                      {card.items && card.items.length > 0 && onCopyDescriptions && (
+                        <button
+                          type="button"
+                          className="icon-btn-sm"
+                          onClick={() => onCopyDescriptions(card)}
+                          aria-label="Copiar descrições da fatura"
+                          title="Copiar descrições para compartilhar"
+                        >
+                          <Copy size={15} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="icon-btn-sm"
-                        onClick={() => onCopyDescriptions(card)}
-                        aria-label="Copiar descrições da fatura"
-                        title="Copiar descrições para compartilhar"
+                        onClick={() => onEdit(card)}
+                        aria-label="Editar cartão"
                       >
-                        <Copy size={15} />
+                        <Pencil size={15} />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="icon-btn-sm"
-                      onClick={() => onEdit(card)}
-                      aria-label="Editar cartão"
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn-sm danger"
-                      onClick={() => onDelete(card.id)}
-                      aria-label="Excluir cartão"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                      <button
+                        type="button"
+                        className="icon-btn-sm danger"
+                        onClick={() => onDelete(card.id)}
+                        aria-label="Excluir cartão"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </li>

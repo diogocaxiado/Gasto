@@ -255,88 +255,92 @@ export function StatementList({
                       )}
 
                       <div
-                        className="item-info"
+                        className="item-body"
                         onClick={() => {
                           if (item.rawTx) onEditTransaction(item.rawTx);
                           else if (item.rawCard) onEditCard(item.rawCard);
                         }}
                       >
-                        <strong className="item-title">{item.title}</strong>
-                        <div className="item-meta">
-                          <span className={`tag kind-${item.kind}`}>{typeLabel}</span>
-                          <span className="tag">{item.subtitle}</span>
-                          {item.useVR && (
-                            <span className="vr-pill">
-                              <Utensils size={11} />
-                              <span>Desconta VR/VT</span>
+                        <div className="item-info">
+                          <strong className="item-title">{item.title}</strong>
+                          <div className="item-meta">
+                            <span className={`tag kind-${item.kind}`}>{typeLabel}</span>
+                            <span className="tag">{item.subtitle}</span>
+                            {item.useVR && (
+                              <span className="vr-pill">
+                                <Utensils size={11} />
+                                <span>Desconta VR/VT</span>
+                              </span>
+                            )}
+                            {item.installmentLabel && (
+                              <span className="installment-pill">{item.installmentLabel}</span>
+                            )}
+                            <span className={`status-pill ${item.paid ? 'paid' : 'planned'}`}>
+                              {isIncome
+                                ? item.paid
+                                  ? 'Recebido'
+                                  : 'Aguardando'
+                                : item.paid
+                                  ? 'Pago'
+                                  : 'Planejado'}
                             </span>
-                          )}
-                          {item.installmentLabel && (
-                            <span className="installment-pill">{item.installmentLabel}</span>
-                          )}
-                          <span className={`status-pill ${item.paid ? 'paid' : 'planned'}`}>
-                            {isIncome
-                              ? item.paid
-                                ? 'Recebido'
-                                : 'Aguardando'
-                              : item.paid
-                                ? 'Pago'
-                                : 'Planejado'}
-                          </span>
-                          {item.paid && item.paidAt && (
-                            <span className="meta-date-done">
-                              {isIncome ? 'Recebido' : 'Pago'} em {formatShortDate(item.paidAt)}
+                          </div>
+                          <div className="item-dates">
+                            {item.paid && item.paidAt && (
+                              <span className="meta-date-done">
+                                {isIncome ? 'Recebido' : 'Pago'} em {formatShortDate(item.paidAt)}
+                              </span>
+                            )}
+                            <span className="meta-date">
+                              Criado em {formatShortDate(item.createdAt)}
                             </span>
+                          </div>
+                          {item.rawTx?.subItems && item.rawTx.subItems.length > 0 && (
+                            <ul className="tx-subitems-list">
+                              {item.rawTx.subItems.map((sub) => (
+                                <li key={sub.id} className="tx-subitem-row">
+                                  <span>
+                                    {sub.title}
+                                    {sub.installment && (
+                                      <span className="installment-pill sub-badge">
+                                        {sub.installment.current}/{sub.installment.total}
+                                      </span>
+                                    )}
+                                    {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
+                                  </span>
+                                  <strong>{formatCurrency(sub.amount)}</strong>
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                          <span className="meta-date">
-                            Criado em {formatShortDate(item.createdAt)}
+                          {item.rawCard?.items && item.rawCard.items.length > 0 && (
+                            <ul className="tx-subitems-list">
+                              {item.rawCard.items.map((sub) => (
+                                <li key={sub.id} className="tx-subitem-row">
+                                  <span>
+                                    {sub.title}
+                                    {sub.installment && (
+                                      <span className="installment-pill sub-badge">
+                                        {sub.installment.current}/{sub.installment.total}
+                                      </span>
+                                    )}
+                                    {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
+                                  </span>
+                                  <strong>{formatCurrency(sub.amount)}</strong>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="item-right">
+                          <span
+                            className={`item-amount ${isIncome ? 'income' : item.useVR ? 'vr-expense' : 'expense'}`}
+                          >
+                            {isIncome ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
+                            {isIncome ? '+' : '-'} {formatCurrency(item.amount)}
                           </span>
                         </div>
-                        {item.rawTx?.subItems && item.rawTx.subItems.length > 0 && (
-                          <ul className="tx-subitems-list">
-                            {item.rawTx.subItems.map((sub) => (
-                              <li key={sub.id} className="tx-subitem-row">
-                                <span>
-                                  {sub.title}
-                                  {sub.installment && (
-                                    <span className="installment-pill sub-badge">
-                                      {sub.installment.current}/{sub.installment.total}
-                                    </span>
-                                  )}
-                                  {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
-                                </span>
-                                <strong>{formatCurrency(sub.amount)}</strong>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        {item.rawCard?.items && item.rawCard.items.length > 0 && (
-                          <ul className="tx-subitems-list">
-                            {item.rawCard.items.map((sub) => (
-                              <li key={sub.id} className="tx-subitem-row">
-                                <span>
-                                  {sub.title}
-                                  {sub.installment && (
-                                    <span className="installment-pill sub-badge">
-                                      {sub.installment.current}/{sub.installment.total}
-                                    </span>
-                                  )}
-                                  {sub.recurring && <span className="sub-fixo-pill">Fixo</span>}
-                                </span>
-                                <strong>{formatCurrency(sub.amount)}</strong>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-
-                      <div className="item-right">
-                        <span
-                          className={`item-amount ${isIncome ? 'income' : item.useVR ? 'vr-expense' : 'expense'}`}
-                        >
-                          {isIncome ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
-                          {isIncome ? '+' : '-'} {formatCurrency(item.amount)}
-                        </span>
                       </div>
                     </li>
                   );

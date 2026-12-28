@@ -594,7 +594,7 @@ input[type='number'] {
 
 .item-card {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -614,6 +614,7 @@ input[type='number'] {
   background: none;
   border: none;
   padding: 2px;
+  margin-top: 1px;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -631,6 +632,7 @@ input[type='number'] {
 .brand-avatar {
   width: 34px;
   height: 34px;
+  margin-top: 1px;
   border-radius: 10px;
   overflow: hidden;
   color: #fff;
@@ -641,25 +643,40 @@ input[type='number'] {
   flex-shrink: 0;
 }
 
+.item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
 .item-info {
   flex: 1;
   min-width: 0;
-  cursor: pointer;
 }
 
 .item-title {
   display: block;
   font-size: 0.93rem;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.item-meta {
+.item-meta,
+.item-dates {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 4px;
+}
+
+.item-dates {
+  gap: 4px 10px;
 }
 
 .tag {
@@ -668,6 +685,7 @@ input[type='number'] {
   background: rgba(148, 163, 184, 0.12);
   padding: 2px 7px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .status-pill {
@@ -675,6 +693,7 @@ input[type='number'] {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .status-pill.planned {
@@ -694,17 +713,20 @@ input[type='number'] {
   border-radius: 999px;
   background: rgba(99, 102, 241, 0.18);
   color: #a5b4fc;
+  white-space: nowrap;
 }
 
 .meta-date {
   font-size: 0.72rem;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .meta-date-done {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .item-right {
@@ -726,6 +748,7 @@ input[type='number'] {
 .tx-type-avatar {
   width: 34px;
   height: 34px;
+  margin-top: 1px;
   border-radius: 10px;
   display: grid;
   place-items: center;
@@ -1377,6 +1400,7 @@ input[type='number'] {
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .reminder-pill.level-overdue {
@@ -1544,6 +1568,7 @@ input[type='number'] {
 
 .saved-card-details strong {
   font-size: 0.88rem;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1959,6 +1984,7 @@ input[type='number'] {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
   background: rgba(20, 184, 166, 0.2);
   border: 1px solid rgba(20, 184, 166, 0.35);
   color: #5eead4;
@@ -2417,11 +2443,15 @@ input[type='number'] {
 
 .tx-subitem-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   font-size: 0.76rem;
   color: var(--text-muted);
+}
+
+.tx-subitem-row > span {
+  min-width: 0;
 }
 
 .tx-subitem-row strong {
@@ -2598,5 +2628,129 @@ input[type='number'] {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@media (max-width: 767px) {
+  .top-bar {
+    gap: 8px;
+  }
+
+  .brand-lockup {
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .brand-lockup small {
+    white-space: nowrap;
+  }
+
+  .top-actions {
+    flex-shrink: 0;
+  }
+
+  .sync-pill-btn {
+    position: relative;
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sync-pill-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .card-alert-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .alert-pay-btn {
+    align-self: flex-end;
+  }
+
+  .item-card {
+    align-items: flex-start;
+  }
+
+  .item-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .item-body > .item-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .item-body .item-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    overflow-wrap: break-word;
+  }
+
+  .item-body .item-meta,
+  .item-body .item-dates {
+    margin-top: 4px;
+  }
+
+  .item-body > .item-right {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .item-amount {
+    white-space: nowrap;
+  }
+
+  .panel-header-row {
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    min-width: 0;
+  }
+
+  .compact-add-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .saved-card-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .saved-card-details strong {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  .saved-card-details small {
+    line-height: 1.35;
+  }
+
+  .saved-card-actions {
+    grid-column: 2;
+    justify-content: flex-start;
   }
 }
