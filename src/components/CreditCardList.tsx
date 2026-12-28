@@ -4,6 +4,7 @@ import { CARD_BRANDS } from '../constants';
 import type { CreditCardEntry } from '../types';
 import { getCardReminder } from '../utils/cardReminders';
 import { formatCurrency, formatMonthLabel, formatShortDate, shiftMonthKey } from '../utils/format';
+import { BankLogo } from './BankLogo';
 
 interface AvailableCardMonth {
   month: string;
@@ -103,7 +104,7 @@ export function CreditCardList({
                 </button>
 
                 <div className="brand-avatar" style={{ backgroundColor: brand.color }}>
-                  {brand.shortLabel}
+                  <BankLogo brand={brand.id} size={22} />
                 </div>
 
                 <div className="item-info" onClick={() => onEdit(card)}>

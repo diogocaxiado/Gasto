@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Pencil, Plus, Receipt, Settings2, Trash2, X } from 'lucide-react';
 import { CARD_BRANDS } from '../constants';
 import type { CardBrandId, SavedCardConfig } from '../types';
+import { BankLogo } from './BankLogo';
 
 interface SavedCardsPanelProps {
   savedCards: SavedCardConfig[];
@@ -95,7 +96,7 @@ export function SavedCardsPanel({
                   onClick={() => setBrand(item.id)}
                 >
                   <span className="brand-badge" style={{ backgroundColor: item.color }}>
-                    {item.shortLabel}
+                    <BankLogo brand={item.id} size={17} />
                   </span>
                   <span>{item.name}</span>
                 </button>
@@ -172,7 +173,7 @@ export function SavedCardsPanel({
             return (
               <li key={card.id} className="saved-card-row">
                 <div className="brand-avatar" style={{ backgroundColor: brandInfo.color }}>
-                  {brandInfo.shortLabel}
+                  <BankLogo brand={brandInfo.id} size={22} />
                 </div>
                 <div className="saved-card-details">
                   <strong>{card.label}</strong>
