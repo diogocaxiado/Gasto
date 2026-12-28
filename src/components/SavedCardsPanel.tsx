@@ -178,7 +178,9 @@ export function SavedCardsPanel({
                   <strong>{card.label}</strong>
                   <small>
                     {brandInfo.name}
-                    {card.closingDay ? ` · Fecha ${card.closingDay}` : ''}
+                    {card.closingDay && card.closingDay !== card.dueDay
+                      ? ` · Fecha ${card.closingDay}`
+                      : ''}
                     {card.dueDay ? ` · Vence ${card.dueDay}` : ''}
                   </small>
                 </div>

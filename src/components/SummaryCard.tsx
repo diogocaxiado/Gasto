@@ -1,10 +1,14 @@
-import { ArrowDownCircle, ArrowUpCircle, CalendarClock, Clock, CreditCard, PiggyBank, ShoppingBag, Wallet } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Briefcase, CalendarClock, Clock, CreditCard, PiggyBank, ShoppingBag, Utensils, Wallet } from 'lucide-react';
 import { formatCurrency } from '../utils/format';
 
 interface SummaryCardProps {
   incomeTotal: number;
   receivedIncomeTotal?: number;
   pendingIncomeTotal?: number;
+  vrIncomeTotal?: number;
+  vrReceivedTotal?: number;
+  vrExpensesTotal?: number;
+  vrPaidTotal?: number;
   monthlyTotal: number;
   occasionalTotal: number;
   cardsTotal: number;
@@ -16,6 +20,10 @@ export function SummaryCard({
   incomeTotal = 0,
   receivedIncomeTotal,
   pendingIncomeTotal = 0,
+  vrIncomeTotal = 0,
+  vrReceivedTotal = 0,
+  vrExpensesTotal = 0,
+  vrPaidTotal = 0,
   monthlyTotal = 0,
   occasionalTotal = 0,
   cardsTotal = 0,
@@ -28,6 +36,10 @@ export function SummaryCard({
     receivedIncomeTotal !== undefined && Number.isFinite(receivedIncomeTotal)
       ? receivedIncomeTotal
       : Math.max(0, safeIncome - safePendingIncome);
+  const safeVrIncome = Number.isFinite(vrIncomeTotal) ? vrIncomeTotal : 0;
+  const safeVrReceived = Number.isFinite(vrReceivedTotal) ? vrReceivedTotal : 0;
+  const safeVrExpenses = Number.isFinite(vrExpensesTotal) ? vrExpensesTotal : 0;
+  const safeVrPaid = Number.isFinite(vrPaidTotal) ? vrPaidTotal : 0;
   const safeMonthly = Number.isFinite(monthlyTotal) ? monthlyTotal : 0;
   const safeOccasional = Number.isFinite(occasionalTotal) ? occasionalTotal : 0;
   const safeCards = Number.isFinite(cardsTotal) ? cardsTotal : 0;
@@ -38,6 +50,14 @@ export function SummaryCard({
   const totalExpenses = Math.max(categoryTotal, safePaid + safePlanned);
   const currentBalance = safeReceivedIncome - safePaid;
   const projectedBalance = safeIncome - totalExpenses;
+
+  const hasVR = safeVrIncome > 0 || safeVrExpenses > 0;
+  const salaryIncome = Math.max(0, safeIncome - safeVrIncome);
+  const salaryExpenses = Math.max(0, totalExpenses - safeVrExpenses);
+  const salaryProjected = salaryIncome - salaryExpenses;
+  const salaryCurrent = Math.max(0, safeReceivedIncome - safeVrReceived) - Math.max(0, safePaid - safeVrPaid);
+  const vrProjected = safeVrIncome - safeVrExpenses;
+  const vrCurrent = safeVrReceived - safeVrPaid;
 
   const base = Math.max(safeIncome, totalExpenses, 1);
   const monthlyPct = Math.min(100, (safeMonthly / base) * 100);
@@ -137,6 +157,36 @@ export function SummaryCard({
           {safePendingIncome > 0 ? ` (${formatCurrency(safePendingIncome)} aguardando)` : ''}
         </span>
       </div>
+
+      {hasVR && (
+        <div className="vr-split-grid" aria-label="Separação entre Salário e VR">
+          <div className="vr-split-card">
+            <span className="vr-split-title">
+              <Briefcase size={13} />
+              <span>Salário / Conta</span>
+            </span>
+            <strong className={`vr-split-balance ${salaryProjected < 0 ? 'negative' : 'positive'}`}>
+              {formatCurrency(salaryProjected)}
+            </strong>
+            <small>
+              Atual: {formatCurrency(salaryCurrent)} · Gastos: {formatCurrency(salaryExpenses)}
+            </small>
+          </div>
+
+          <div className="vr-split-card is-vr">
+            <span className="vr-split-title">
+              <Utensils size={13} />
+              <span>VR / VT (à parte)</span>
+            </span>
+            <strong className={`vr-split-balance ${vrProjected < 0 ? 'negative' : 'positive'}`}>
+              {formatCurrency(vrProjected)}
+            </strong>
+            <small>
+              Atual: {formatCurrency(vrCurrent)} · Gastos VR/VT: {formatCurrency(safeVrExpenses)}
+            </small>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
