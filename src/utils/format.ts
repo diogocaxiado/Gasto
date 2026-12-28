@@ -1,3 +1,13 @@
+export function formatShortDate(input: string | number): string {
+  const date =
+    typeof input === 'number' ? new Date(input) : new Date(`${input}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit'
+  });
+}
+
 export function formatCurrency(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
   return new Intl.NumberFormat('pt-BR', {
@@ -19,6 +29,33 @@ export function getCurrentMonthKey(): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   return `${year}-${month}`;
+}
+
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getDefaultDateForMonth(monthKey: string): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return monthKey === `${year}-${month}` ? getTodayIsoDate() : `${monthKey}-01`;
+}
+
+export function countWeekdaysInMonth(monthKey: string): number {
+  const [year, month] = monthKey.split('-').map(Number);
+  if (!year || !month) return 22;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  let weekdays = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dayOfWeek = new Date(year, month - 1, d).getDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) weekdays++;
+  }
+  return weekdays;
 }
 
 export function shiftMonthKey(monthKey: string, delta: number): string {

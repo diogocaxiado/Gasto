@@ -15,9 +15,9 @@ export const CARD_BRANDS: CardBrandInfo[] = [
 ];
 
 export const CATEGORIES_BY_TYPE: Record<EntryType, string[]> = {
-  income: ['Salário', 'Freelance', 'Renda Extra', 'Reembolso', 'Outros'],
-  monthly: ['Assinatura / Plano', 'Moradia', 'Internet / Celular', 'Energia / Água', 'Transporte', 'Academia / Saúde', 'Educação', 'Outros'],
-  occasional: ['Mercado', 'Alimentação / Lazer', 'Farmácia', 'Compras', 'Transporte / Uber', 'Presentes', 'Imprevistos', 'Outros']
+  income: ['Salário', 'VR / VT', 'Freelance', 'Renda Extra', 'Reembolso', 'Outros'],
+  monthly: ['Assinatura / Plano', 'Moradia', 'Internet / Celular', 'Energia / Água', 'Transporte', 'Academia / Saúde', 'Educação', 'Roupas', 'Outros'],
+  occasional: ['Mercado', 'Alimentação / Lazer', 'Farmácia', 'Compras', 'Roupas', 'Transporte / Uber', 'Presentes', 'Imprevistos', 'Outros']
 };
 
 export const TYPE_LABELS: Record<EntryType, string> = {
