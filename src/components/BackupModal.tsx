@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Cloud, CloudDownload, CloudUpload, Download, LogOut, RefreshCw, Upload, X } from 'lucide-react';
+import { Cloud, CloudDownload, CloudUpload, Download, LogOut, RefreshCw, ShieldCheck, Upload, X } from 'lucide-react';
 import type { DriveSyncStatus } from '../hooks/useGoogleDriveSync';
 
 interface GoogleDriveProps {
@@ -23,12 +23,20 @@ interface GoogleDriveProps {
 interface BackupModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenPrivacy: () => void;
   onExport: () => string;
   onImport: (jsonText: string) => boolean;
   drive: GoogleDriveProps;
 }
 
-export function BackupModal({ isOpen, onClose, onExport, onImport, drive }: BackupModalProps) {
+export function BackupModal({
+  isOpen,
+  onClose,
+  onOpenPrivacy,
+  onExport,
+  onImport,
+  drive
+}: BackupModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -204,6 +212,11 @@ export function BackupModal({ isOpen, onClose, onExport, onImport, drive }: Back
           </div>
 
           {feedback && <p className="backup-feedback">{feedback}</p>}
+
+          <button type="button" className="privacy-link-btn" onClick={onOpenPrivacy}>
+            <ShieldCheck size={14} />
+            <span>Ver Política de Privacidade</span>
+          </button>
         </div>
       </div>
     </div>

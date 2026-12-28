@@ -11,9 +11,10 @@ import {
 
 interface WelcomeScreenProps {
   onStart: () => void;
+  onOpenPrivacy: () => void;
 }
 
-export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
+export function WelcomeScreen({ onStart, onOpenPrivacy }: WelcomeScreenProps) {
   return (
     <div className="welcome-shell">
       <div className="welcome-card">
@@ -99,6 +100,11 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         <button type="button" className="welcome-start-btn" onClick={onStart}>
           <span>Acessar controle financeiro</span>
           <ArrowRight size={18} />
+        </button>
+
+        <button type="button" className="privacy-link-btn" onClick={onOpenPrivacy}>
+          <ShieldCheck size={14} />
+          <span>Ler Política de Privacidade</span>
         </button>
       </div>
     </div>
