@@ -73,6 +73,8 @@ export interface SavedCardConfig {
 
 export interface FinanceData {
   version: 1;
+  fixedAfterInstallmentsMigrated?: boolean;
+  fixedIncomeYearMigrated?: boolean;
   transactions: Transaction[];
   cards: CreditCardEntry[];
   savedCards?: SavedCardConfig[];

@@ -1,5 +1,19 @@
 import { useRef, useState } from 'react';
-import { Cloud, CloudDownload, CloudUpload, Download, LogOut, RefreshCw, ShieldCheck, Upload, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
+  Download,
+  FileJson,
+  LoaderCircle,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+  X
+} from 'lucide-react';
 import type { DriveSyncStatus } from '../hooks/useGoogleDriveSync';
 
 interface GoogleDriveProps {
@@ -13,11 +27,13 @@ interface GoogleDriveProps {
   status: DriveSyncStatus;
   statusMessage: string | null;
   lastSyncAt: Date | null;
+  busy: boolean;
   onConnect: () => void;
   onSwitchAccount: () => void;
   onDisconnect: () => void;
   onUploadNow: () => void;
   onDownloadNow: () => void;
+  onCheckNow: () => void;
 }
 
 interface BackupModalProps {
@@ -27,6 +43,16 @@ interface BackupModalProps {
   onExport: () => string;
   onImport: (jsonText: string) => boolean;
   drive: GoogleDriveProps;
+}
+
+export function downloadBackupFile(content: string) {
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `gasto-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export function BackupModal({
@@ -42,15 +68,10 @@ export function BackupModal({
 
   if (!isOpen) return null;
 
+  const busy = drive.busy || drive.status === 'syncing';
+
   const handleDownload = () => {
-    const content = onExport();
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `gasto-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBackupFile(onExport());
     setFeedback('Backup exportado com sucesso!');
   };
 
@@ -63,40 +84,86 @@ export function BackupModal({
     if (fileRef.current) fileRef.current.value = '';
   };
 
+  const accountName =
+    drive.connectedName || drive.connectedEmail || 'Conectado ao Google Drive';
+
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="backup-modal-title"
+      onClick={onClose}
+    >
+      <div className="modal-sheet sync-modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>Sincronização e Backup</h3>
+          <div className="sync-modal-title">
+            <span className="sync-title-icon"><Cloud size={22} /></span>
+            <div>
+              <h3 id="backup-modal-title">Sincronização e Backup</h3>
+              <p>Mantenha seus dados financeiros protegidos e disponíveis.</p>
+            </div>
+          </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
             <X size={20} />
           </button>
         </div>
 
         <div className="drive-section">
-          <div className="drive-section-header">
-            {drive.isConnected && drive.connectedPicture ? (
-              <img
-                src={drive.connectedPicture}
-                alt={drive.connectedName ?? 'Perfil Google'}
-                className="google-avatar-lg"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <Cloud size={18} className={drive.isConnected ? 'drive-icon-connected' : ''} />
-            )}
-            <div>
-              <strong>
-                {drive.isConnected
-                  ? drive.connectedName || drive.connectedEmail || 'Conectado ao Google Drive'
-                  : 'Google Drive (appDataFolder)'}
-              </strong>
-              <small>
-                {drive.isConnected && drive.connectedEmail
-                  ? drive.connectedEmail
-                  : 'Salva seus dados na pasta oculta do app na sua conta Google, sem servidor próprio.'}
-              </small>
+          <div className="sync-account-card">
+            <div className="drive-section-header">
+              {drive.isConnected && drive.connectedPicture ? (
+                <img
+                  src={drive.connectedPicture}
+                  alt={drive.connectedName ?? 'Perfil Google'}
+                  className="google-avatar-lg"
+                  referrerPolicy="no-referrer"
+                />
+              ) : drive.isConnected ? (
+                <span className="sync-avatar-fallback">
+                  {accountName.charAt(0).toUpperCase()}
+                </span>
+              ) : (
+                <span className="sync-avatar-fallback offline"><Cloud size={22} /></span>
+              )}
+              <div className="sync-account-info">
+                <strong>{drive.isConnected ? accountName : 'Google Drive'}</strong>
+                <small>
+                  {drive.isConnected && drive.connectedEmail
+                    ? drive.connectedEmail
+                    : drive.isConnected
+                      ? 'Conta Google conectada'
+                      : 'Acesse seus dados em outros dispositivos com sua conta Google.'}
+                </small>
+              </div>
+              <span className={`sync-account-badge ${drive.isConnected ? 'online' : ''}`}>
+                {drive.isConnected ? 'Conectado' : 'Desconectado'}
+              </span>
             </div>
+
+            {drive.statusMessage && (
+              <p
+                className={`drive-status-msg sync-inline-status status-${drive.status}`}
+                role={drive.status === 'error' ? 'alert' : 'status'}
+              >
+                {drive.status === 'syncing' ? (
+                  <LoaderCircle size={16} className="sync-spin" />
+                ) : drive.status === 'synced' ? (
+                  <CheckCircle2 size={16} />
+                ) : drive.status === 'error' || drive.status === 'conflict' ? (
+                  <AlertCircle size={16} />
+                ) : null}
+                <span>
+                  {drive.statusMessage}
+                  {drive.lastSyncAt && drive.status === 'synced'
+                    ? ` Última verificação às ${drive.lastSyncAt.toLocaleTimeString('pt-BR', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}.`
+                    : ''}
+                </span>
+              </p>
+            )}
           </div>
 
           {!drive.isEnvConfigured && !drive.isConnected && (
@@ -119,84 +186,115 @@ export function BackupModal({
           )}
 
           {drive.isConnected ? (
-            <div className="drive-actions-grid">
-              <button
-                type="button"
-                className="secondary-action-btn"
-                onClick={drive.onUploadNow}
-                disabled={drive.status === 'syncing'}
-              >
-                <CloudUpload size={16} />
-                <span>Enviar para o Drive</span>
-              </button>
-              <button
-                type="button"
-                className="secondary-action-btn"
-                onClick={drive.onDownloadNow}
-                disabled={drive.status === 'syncing'}
-              >
-                <CloudDownload size={16} />
-                <span>Baixar do Drive</span>
-              </button>
-              <button
-                type="button"
-                className="secondary-action-btn"
-                onClick={drive.onSwitchAccount}
-                disabled={drive.status === 'syncing'}
-              >
-                <RefreshCw size={16} />
-                <span>Trocar conta Google</span>
-              </button>
-              <button
-                type="button"
-                className="secondary-action-btn danger-outline"
-                onClick={drive.onDisconnect}
-              >
-                <LogOut size={16} />
-                <span>Desconectar conta Google</span>
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="submit-btn"
-              onClick={drive.onConnect}
-              disabled={drive.status === 'syncing'}
-            >
-              {drive.status === 'syncing' ? 'Conectando...' : 'Conectar com Google Drive'}
-            </button>
-          )}
+            <>
+              <div className="sync-section-heading">
+                <h4>Transferir dados</h4>
+                <button
+                  type="button"
+                  className="sync-text-btn"
+                  onClick={drive.onCheckNow}
+                  disabled={busy}
+                >
+                  <RefreshCw size={14} /> Verificar diferenças
+                </button>
+              </div>
 
-          {drive.statusMessage && (
-            <p className={`drive-status-msg status-${drive.status}`}>
-              {drive.statusMessage}
-              {drive.lastSyncAt && drive.status === 'synced'
-                ? ` (${drive.lastSyncAt.toLocaleTimeString('pt-BR', {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })})`
-                : ''}
-            </p>
+              <div className="sync-transfer-grid">
+                <button
+                  type="button"
+                  className="sync-transfer-card upload"
+                  onClick={drive.onUploadNow}
+                  disabled={busy}
+                >
+                  <span className="sync-icon"><CloudUpload size={22} /></span>
+                  <strong>Enviar para o Drive</strong>
+                  <small>Salvar os dados deste aparelho na nuvem.</small>
+                </button>
+                <button
+                  type="button"
+                  className="sync-transfer-card download"
+                  onClick={drive.onDownloadNow}
+                  disabled={busy}
+                >
+                  <span className="sync-icon"><CloudDownload size={22} /></span>
+                  <strong>Baixar do Drive</strong>
+                  <small>Trazer os dados da nuvem para este aparelho.</small>
+                </button>
+              </div>
+
+              <p className="sync-auto-note">
+                <ShieldCheck size={16} />
+                <span>
+                  As alterações são enviadas automaticamente. Se houver diferenças entre as
+                  versões, você poderá escolher quais dados manter.
+                </span>
+              </p>
+
+              <div className="sync-account-actions">
+                <button
+                  type="button"
+                  className="sync-secondary-btn"
+                  onClick={drive.onSwitchAccount}
+                  disabled={busy}
+                >
+                  <RefreshCw size={15} />
+                  <span>Trocar conta Google</span>
+                </button>
+                <button
+                  type="button"
+                  className="sync-secondary-btn danger"
+                  onClick={drive.onDisconnect}
+                  disabled={busy}
+                >
+                  <LogOut size={15} />
+                  <span>Desconectar conta Google</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="submit-btn sync-connect-btn"
+                onClick={drive.onConnect}
+                disabled={busy}
+              >
+                {busy ? <LoaderCircle size={18} className="sync-spin" /> : <Cloud size={18} />}
+                {busy ? 'Conectando...' : 'Conectar com Google Drive'}
+              </button>
+              <p className="sync-auto-note">
+                <ShieldCheck size={16} />
+                <span>
+                  Seus dados ficam em uma pasta privada do aplicativo no Google Drive.
+                  Se houver diferenças ao conectar, você escolherá quais dados manter.
+                </span>
+              </p>
+            </>
           )}
         </div>
 
         <div className="backup-divider" />
 
         <div className="backup-local-section">
-          <p className="backup-desc">
-            Backup manual em arquivo local (.json) — funciona 100% offline.
-          </p>
+          <div className="sync-local-heading">
+            <FileJson size={19} />
+            <div>
+              <h4>Backup local</h4>
+              <p className="backup-desc">Salve ou restaure um arquivo .json, mesmo sem internet.</p>
+            </div>
+          </div>
 
-          <div className="backup-actions">
-            <button type="button" className="secondary-action-btn" onClick={handleDownload}>
+          <div className="sync-local-actions">
+            <button type="button" className="sync-secondary-btn" onClick={handleDownload}>
               <Download size={16} />
               <span>Exportar backup (.json)</span>
             </button>
 
             <button
               type="button"
-              className="secondary-action-btn"
+              className="sync-secondary-btn"
               onClick={() => fileRef.current?.click()}
+              disabled={busy}
             >
               <Upload size={16} />
               <span>Importar backup (.json)</span>
@@ -211,7 +309,7 @@ export function BackupModal({
             />
           </div>
 
-          {feedback && <p className="backup-feedback">{feedback}</p>}
+          {feedback && <p className="backup-feedback" role="status">{feedback}</p>}
 
           <button type="button" className="privacy-link-btn" onClick={onOpenPrivacy}>
             <ShieldCheck size={14} />

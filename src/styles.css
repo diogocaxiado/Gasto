@@ -2557,9 +2557,11 @@ input[type='number'] {
 
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  left: auto;
+  right: calc(16px + env(safe-area-inset-right));
+  top: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2583,34 +2585,18 @@ input[type='number'] {
 
 @media (min-width: 768px) {
   .toast {
-    left: auto;
-    right: 24px;
-    top: 24px;
-    bottom: auto;
-    transform: none;
+    right: calc(24px + env(safe-area-inset-right));
+    bottom: calc(24px + env(safe-area-inset-bottom));
   }
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px) translateX(-50%);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) translateX(-50%);
-  }
-}
-
-@media (min-width: 768px) {
-  @keyframes toast-in {
-    from {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    transform: translateY(0);
   }
 }

@@ -31,7 +31,7 @@ export function TransactionList({
           <Copy size={15} />
           <span>
             {type === 'income'
-              ? 'Copiar entradas fixas do mês anterior'
+              ? 'Copiar entradas do mês anterior'
               : 'Copiar gastos mensais do mês anterior'}
           </span>
         </button>

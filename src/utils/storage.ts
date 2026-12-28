@@ -1,4 +1,6 @@
 import { STORAGE_KEY } from '../constants';
+import { migrateFixedItemsAfterInstallments } from './recurringMigration';
+import { migrateFixedIncomeToYear } from './fixedIncomeYear';
 import type {
   CreditCardEntry,
   FinanceData,
@@ -14,6 +16,8 @@ const IDB_KEY = 'latest';
 
 export const EMPTY_FINANCE_DATA: FinanceData = {
   version: 1,
+  fixedAfterInstallmentsMigrated: true,
+  fixedIncomeYearMigrated: true,
   transactions: [],
   cards: [],
   savedCards: []
@@ -145,12 +149,16 @@ export function sanitizeFinanceData(raw: unknown): FinanceData | null {
     ? parsed.savedCards.map(sanitizeSavedCard).filter((x): x is SavedCardConfig => x !== null)
     : [];
 
-  return {
-    version: 1,
-    transactions,
-    cards,
-    savedCards
-  };
+  return migrateFixedIncomeToYear(
+    migrateFixedItemsAfterInstallments({
+      version: 1,
+      transactions,
+      cards,
+      savedCards,
+      fixedAfterInstallmentsMigrated: parsed.fixedAfterInstallmentsMigrated === true,
+      fixedIncomeYearMigrated: parsed.fixedIncomeYearMigrated === true
+    })
+  );
 }
 
 function parseFromStorageKey(key: string): FinanceData | null {
@@ -164,22 +172,31 @@ function parseFromStorageKey(key: string): FinanceData | null {
 }
 
 export function loadLocalSync(): FinanceData {
-  return (
-    parseFromStorageKey(STORAGE_KEY) ??
-    parseFromStorageKey(BACKUP_STORAGE_KEY) ??
-    EMPTY_FINANCE_DATA
-  );
+  for (const key of [STORAGE_KEY, BACKUP_STORAGE_KEY]) {
+    const data = parseFromStorageKey(key);
+    if (!data) continue;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) ?? '{}');
+      if (parsed.fixedAfterInstallmentsMigrated !== true || parsed.fixedIncomeYearMigrated !== true) {
+        saveLocalSync(data);
+      }
+    } catch {
+      // Keep the loaded data if persisting the migration fails.
+    }
+    return data;
+  }
+  return EMPTY_FINANCE_DATA;
 }
 
 export function saveLocalSync(data: FinanceData): void {
-  const serialized = JSON.stringify(data);
+  const serialized = JSON.stringify({ ...data, fixedAfterInstallmentsMigrated: true, fixedIncomeYearMigrated: true });
   try {
     localStorage.setItem(STORAGE_KEY, serialized);
     localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
   } catch {
     // Ignore quota errors
   }
-  void saveToIndexedDB(data);
+  void saveToIndexedDB({ ...data, fixedAfterInstallmentsMigrated: true, fixedIncomeYearMigrated: true });
 }
 
 function openDB(): Promise<IDBDatabase | null> {

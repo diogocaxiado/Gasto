@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { STORAGE_KEY } from '../constants';
 import type { CreditCardEntry, FinanceData, SavedCardConfig, Transaction, TransactionSubItem } from '../types';
 import { generateId, shiftMonthKey } from '../utils/format';
+import { copySelectedFixedIncome, type CopyIncomeAdjustments } from '../utils/copyFixedIncome';
 import {
   loadFromIndexedDB,
   loadLocalSync,
@@ -47,11 +48,105 @@ function getExtraMonthsForSubItems(items?: TransactionSubItem[]): number {
     return max;
   }, 0);
   const hasRecurring = items.some((sub) => sub.recurring);
-  return hasRecurring ? Math.max(maxRemaining, 1) : maxRemaining;
+  // Fixed items continue for one month after the last installment ends.
+  return hasRecurring ? maxRemaining + 1 : maxRemaining;
+}
+
+function getExtraMonthsForIncome(items?: TransactionSubItem[]): number {
+  const extra = getExtraMonthsForSubItems(items);
+  // Fixed income is recorded for 12 consecutive months, including across years.
+  return items?.some((sub) => sub.recurring) ? Math.max(11, extra) : extra;
+}
+
+function updateCardAndItems(
+  prev: FinanceData,
+  target: CreditCardEntry,
+  patch: Partial<Omit<CreditCardEntry, 'id' | 'createdAt'>>
+): FinanceData {
+  const id = target.id;
+  const nextItems = patch.items !== undefined ? patch.items : target.items;
+        const shouldPropagate = patch.items !== undefined;
+
+  if (!shouldPropagate) {
+    return {
+      ...prev,
+      cards: prev.cards.map((card) => (card.id === id ? { ...card, ...patch } : card))
+    };
+  }
+
+  const nextBrand = patch.brand ?? target.brand;
+  const nextLabel = (patch.label ?? target.label).trim().toLowerCase();
+  const targetNormalizedLabel = target.label.trim().toLowerCase();
+  const extraMonths = getExtraMonthsForSubItems(nextItems);
+
+  let updatedCards = prev.cards
+    .map((card) => {
+      if (card.id === id) return { ...card, ...patch };
+      const matchesCard =
+        card.brand === target.brand &&
+        card.label.trim().toLowerCase() === targetNormalizedLabel;
+      if (!matchesCard || card.month <= target.month) return card;
+
+      const offset = getMonthDiff(target.month, card.month);
+      const futureItems = nextItems ? buildFutureSubItems(nextItems, offset) : [];
+      if (futureItems.length === 0 && card.items && card.items.length > 0 && !card.paid) {
+        return null;
+      }
+      const futureAmount =
+        Math.round(futureItems.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
+
+      return {
+        ...card,
+        brand: nextBrand,
+        label: patch.label ?? card.label,
+        items: futureItems.length > 0 ? futureItems : undefined,
+        amount: futureItems.length > 0 ? futureAmount : card.amount
+      };
+    })
+    .filter((card): card is CreditCardEntry => card !== null);
+
+  if (nextItems && extraMonths > 0) {
+    for (let offset = 1; offset <= extraMonths; offset++) {
+      const futureMonth = shiftMonthKey(target.month, offset);
+      const alreadyExists = updatedCards.some(
+        (c) =>
+          c.month === futureMonth &&
+          c.brand === nextBrand &&
+          c.label.trim().toLowerCase() === nextLabel
+      );
+      if (alreadyExists) continue;
+
+      const futureItems = buildFutureSubItems(nextItems, offset);
+      if (futureItems.length === 0) continue;
+      const futureAmount =
+        Math.round(futureItems.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
+
+      updatedCards = [
+        {
+          ...target,
+          ...patch,
+          id: generateId(),
+          month: futureMonth,
+          paid: false,
+          paymentDate: undefined,
+          items: futureItems,
+          amount: futureAmount,
+          createdAt: Date.now() + offset
+        },
+        ...updatedCards
+      ];
+    }
+  }
+
+  return {
+    ...prev,
+    cards: updatedCards
+  };
 }
 
 export function useFinanceStore() {
   const [data, setData] = useState<FinanceData>(loadLocalSync);
+  const [isStorageReady, setIsStorageReady] = useState(false);
 
   const updateAndPersist = useCallback((updater: (prev: FinanceData) => FinanceData) => {
     setData((prev) => {
@@ -81,7 +176,7 @@ export function useFinanceStore() {
         saveLocalSync(idbData);
         return idbData;
       });
-    });
+    }).finally(() => setIsStorageReady(true));
 
     // Keep multiple tabs synchronized
     const handleStorage = (e: StorageEvent) => {
@@ -104,16 +199,7 @@ export function useFinanceStore() {
       const start = Math.max(1, Math.min(total, Math.floor(startInstallment)));
 
       if (total === 1 && entry.type === 'income' && entry.subItems && entry.subItems.length > 0) {
-        const maxRemainingInstallment = entry.subItems.reduce((max, sub) => {
-          if (sub.installment && sub.installment.total > sub.installment.current) {
-            return Math.max(max, sub.installment.total - sub.installment.current);
-          }
-          return max;
-        }, 0);
-        const hasRecurringSub = entry.subItems.some((sub) => sub.recurring);
-        const extraMonths = hasRecurringSub
-          ? Math.max(maxRemainingInstallment, 1)
-          : maxRemainingInstallment;
+        const extraMonths = getExtraMonthsForIncome(entry.subItems);
 
         if (extraMonths > 0) {
           const groupId = generateId();
@@ -154,6 +240,7 @@ export function useFinanceStore() {
               month: shiftMonthKey(entry.month, offset),
               date: offset === 0 ? entry.date : undefined,
               paid: offset === 0 ? entry.paid : false,
+              paidAt: offset === 0 ? entry.paidAt : undefined,
               amount: monthAmount,
               subItems: activeSubs,
               groupId,
@@ -218,8 +305,35 @@ export function useFinanceStore() {
         if (!target) return prev;
 
         const nextSubItems = patch.subItems !== undefined ? patch.subItems : target.subItems;
+        const previousExtra = getExtraMonthsForIncome(target.subItems);
+        const nextExtra = getExtraMonthsForIncome(nextSubItems);
+        const previousInstallments = target.subItems?.reduce(
+          (max, sub) =>
+            sub.installment && !sub.recurring
+              ? Math.max(max, sub.installment.total - sub.installment.current)
+              : max,
+          0
+        ) ?? 0;
+        const nextInstallments = nextSubItems?.reduce(
+          (max, sub) =>
+            sub.installment && !sub.recurring
+              ? Math.max(max, sub.installment.total - sub.installment.current)
+              : max,
+          0
+        ) ?? 0;
+        const hadFixedIncome = Boolean(target.subItems?.some((sub) => sub.recurring));
+        const addsInstallments = hadFixedIncome && nextInstallments > previousInstallments;
+        const extensionMonths =
+          addsInstallments && nextExtra <= previousExtra
+            ? getExtraMonthsForSubItems(nextSubItems)
+            : nextExtra;
+        const extendsFixedIncome =
+          Boolean(nextSubItems?.some((sub) => sub.recurring)) &&
+          (nextExtra > previousExtra || addsInstallments);
         const shouldPropagateSubItems =
-          target.type === 'income' && patch.subItems !== undefined && Boolean(target.groupId);
+          target.type === 'income' &&
+          patch.subItems !== undefined &&
+          (Boolean(target.groupId) || (extendsFixedIncome && !target.installment));
 
         if (!shouldPropagateSubItems) {
           return {
@@ -230,10 +344,10 @@ export function useFinanceStore() {
           };
         }
 
-        const groupId = target.groupId!;
+        const groupId = target.groupId ?? generateId();
         const updatedList = prev.transactions.map((item) => {
           if (item.id === id) {
-            return { ...item, ...patch };
+            return { ...item, ...patch, groupId };
           }
           if (item.groupId !== groupId || item.month <= target.month) {
             return item;
@@ -270,6 +384,51 @@ export function useFinanceStore() {
             amount: futureSubs.length > 0 ? futureAmount : item.amount
           };
         });
+
+        if (extendsFixedIncome && nextSubItems) {
+          const latestMonth = updatedList.reduce(
+            (latest, item) =>
+              item.groupId === groupId && item.month > latest ? item.month : latest,
+            target.month
+          );
+          const updatedTarget = { ...target, ...patch };
+          const generated: Transaction[] = [];
+
+          // Extend the end of the series without restoring months deleted in between.
+          for (let offset = 1; offset <= extensionMonths; offset++) {
+            const futureMonth = shiftMonthKey(target.month, offset);
+            if (futureMonth <= latestMonth) continue;
+
+            const duplicate = updatedList.some(
+              (item) =>
+                item.type === 'income' &&
+                item.month === futureMonth &&
+                item.title.trim().toLowerCase() === updatedTarget.title.trim().toLowerCase()
+            );
+            if (duplicate) continue;
+
+            const futureSubs = buildFutureSubItems(nextSubItems, offset);
+            if (futureSubs.length === 0) continue;
+
+            generated.push({
+              ...updatedTarget,
+              id: generateId(),
+              groupId,
+              month: futureMonth,
+              date: undefined,
+              paid: false,
+              paidAt: undefined,
+              subItems: futureSubs,
+              amount: Math.round(futureSubs.reduce((acc, s) => acc + s.amount, 0) * 100) / 100,
+              createdAt: Date.now() + offset
+            });
+          }
+
+          return {
+            ...prev,
+            transactions: [...generated, ...updatedList]
+          };
+        }
 
         return {
           ...prev,
@@ -436,83 +595,32 @@ export function useFinanceStore() {
         const target = prev.cards.find((c) => c.id === id);
         if (!target) return prev;
 
-        const nextItems = patch.items !== undefined ? patch.items : target.items;
-        const shouldPropagate = patch.items !== undefined;
-
-        if (!shouldPropagate) {
-          return {
-            ...prev,
-            cards: prev.cards.map((card) => (card.id === id ? { ...card, ...patch } : card))
-          };
+        const next = updateCardAndItems(prev, target, patch);
+        const dateChanges: Pick<CreditCardEntry, 'closingDay' | 'dueDay'> = {};
+        if ('closingDay' in patch && patch.closingDay !== target.closingDay) {
+          dateChanges.closingDay = patch.closingDay;
         }
-
-        const nextBrand = patch.brand ?? target.brand;
-        const nextLabel = (patch.label ?? target.label).trim().toLowerCase();
-        const targetNormalizedLabel = target.label.trim().toLowerCase();
-        const extraMonths = getExtraMonthsForSubItems(nextItems);
-
-        let updatedCards = prev.cards
-          .map((card) => {
-            if (card.id === id) return { ...card, ...patch };
-            const matchesCard =
-              card.brand === target.brand &&
-              card.label.trim().toLowerCase() === targetNormalizedLabel;
-            if (!matchesCard || card.month <= target.month) return card;
-
-            const offset = getMonthDiff(target.month, card.month);
-            const futureItems = nextItems ? buildFutureSubItems(nextItems, offset) : [];
-            if (futureItems.length === 0 && card.items && card.items.length > 0 && !card.paid) {
-              return null;
-            }
-            const futureAmount =
-              Math.round(futureItems.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
-
-            return {
-              ...card,
-              brand: nextBrand,
-              label: patch.label ?? card.label,
-              items: futureItems.length > 0 ? futureItems : undefined,
-              amount: futureItems.length > 0 ? futureAmount : card.amount
-            };
-          })
-          .filter((card): card is CreditCardEntry => card !== null);
-
-        if (nextItems && extraMonths > 0) {
-          for (let offset = 1; offset <= extraMonths; offset++) {
-            const futureMonth = shiftMonthKey(target.month, offset);
-            const alreadyExists = updatedCards.some(
-              (c) =>
-                c.month === futureMonth &&
-                c.brand === nextBrand &&
-                c.label.trim().toLowerCase() === nextLabel
-            );
-            if (alreadyExists) continue;
-
-            const futureItems = buildFutureSubItems(nextItems, offset);
-            if (futureItems.length === 0) continue;
-            const futureAmount =
-              Math.round(futureItems.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
-
-            updatedCards = [
-              {
-                ...target,
-                ...patch,
-                id: generateId(),
-                month: futureMonth,
-                paid: false,
-                paymentDate: undefined,
-                items: futureItems,
-                amount: futureAmount,
-                createdAt: Date.now() + offset
-              },
-              ...updatedCards
-            ];
-          }
+        if ('dueDay' in patch && patch.dueDay !== target.dueDay) {
+          dateChanges.dueDay = patch.dueDay;
         }
+        if (Object.keys(dateChanges).length === 0) return next;
+
+        const originalIds = new Set(
+          prev.cards
+            .filter(
+              (card) =>
+                card.month > target.month &&
+                card.brand === target.brand &&
+                card.label.trim().toLowerCase() === target.label.trim().toLowerCase()
+            )
+            .map((card) => card.id)
+        );
 
         return {
-          ...prev,
-          cards: updatedCards
+          ...next,
+          cards: next.cards.map((card) =>
+            originalIds.has(card.id) ? { ...card, ...dateChanges } : card
+          )
         };
       });
     },
@@ -544,28 +652,41 @@ export function useFinanceStore() {
   );
 
   const upsertSavedCard = useCallback(
-    (config: Omit<SavedCardConfig, 'id'>, editingId?: string) => {
+    (config: Omit<SavedCardConfig, 'id'>, editingId?: string, fromMonth?: string) => {
       updateAndPersist((prev) => {
         const list = prev.savedCards ?? [];
-        if (editingId) {
-          return {
-            ...prev,
-            savedCards: list.map((c) => (c.id === editingId ? { ...c, ...config } : c))
-          };
-        }
         const normalizedLabel = config.label.trim().toLowerCase();
-        const existing = list.find(
-          (c) => c.brand === config.brand && c.label.trim().toLowerCase() === normalizedLabel
-        );
-        if (existing) {
-          return {
-            ...prev,
-            savedCards: list.map((c) => (c.id === existing.id ? { ...c, ...config } : c))
-          };
-        }
+        const existing = editingId
+          ? list.find((c) => c.id === editingId)
+          : list.find(
+              (c) => c.brand === config.brand && c.label.trim().toLowerCase() === normalizedLabel
+            );
+
+        const savedCards = editingId
+          ? list.map((c) => (c.id === editingId ? { ...c, ...config } : c))
+          : existing
+            ? list.map((c) => (c.id === existing.id ? { ...c, ...config } : c))
+            : [{ ...config, id: generateId() }, ...list];
+
+        if (!fromMonth) return { ...prev, savedCards };
+
+        const matches = (card: CreditCardEntry, source: Omit<SavedCardConfig, 'id'>) =>
+          card.brand === source.brand &&
+          card.label.trim().toLowerCase() === source.label.trim().toLowerCase();
+
         return {
           ...prev,
-          savedCards: [{ ...config, id: generateId() }, ...list]
+          savedCards,
+          cards: prev.cards.map((card) => {
+            if (card.month < fromMonth) return card;
+            if (!matches(card, config) && !(existing && matches(card, existing))) return card;
+
+            return {
+              ...card,
+              closingDay: config.closingDay,
+              dueDay: config.dueDay
+            };
+          })
         };
       });
     },
@@ -583,57 +704,13 @@ export function useFinanceStore() {
   );
 
   const copyRecurringIncomeFromPreviousMonth = useCallback(
-    (targetMonth: string): number => {
-      const prevMonth = shiftMonthKey(targetMonth, -1);
+    (targetMonth: string, selectedKeys: string[], adjustments?: CopyIncomeAdjustments): number => {
       let copiedCount = 0;
-
       updateAndPersist((prev) => {
-        const prevRecurring = prev.transactions.filter(
-          (t) =>
-            t.month === prevMonth &&
-            t.type === 'income' &&
-            Boolean(t.subItems?.some((s) => s.recurring))
-        );
-        if (prevRecurring.length === 0) return prev;
-
-        const existingTitles = new Set(
-          prev.transactions
-            .filter((t) => t.month === targetMonth && t.type === 'income')
-            .map((t) => t.title.trim().toLowerCase())
-        );
-
-        const newItems: Transaction[] = [];
-        for (const item of prevRecurring) {
-          if (existingTitles.has(item.title.trim().toLowerCase())) continue;
-          const nextSubs = (item.subItems ?? [])
-            .filter((s) => s.recurring)
-            .map((s) => ({ ...s, id: generateId() }));
-          if (nextSubs.length === 0) continue;
-          const nextAmount =
-            Math.round(nextSubs.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
-
-          newItems.push({
-            ...item,
-            id: generateId(),
-            month: targetMonth,
-            paid: false,
-            paidAt: undefined,
-            date: undefined,
-            amount: nextAmount,
-            subItems: nextSubs,
-            createdAt: Date.now()
-          });
-        }
-
-        copiedCount = newItems.length;
-        if (newItems.length === 0) return prev;
-
-        return {
-          ...prev,
-          transactions: [...newItems, ...prev.transactions]
-        };
+        const result = copySelectedFixedIncome(prev, targetMonth, selectedKeys, adjustments);
+        copiedCount = result.count;
+        return result.data;
       });
-
       return copiedCount;
     },
     [updateAndPersist]
@@ -728,7 +805,7 @@ export function useFinanceStore() {
   );
 
   const exportBackup = useCallback((): string => {
-    return JSON.stringify(data, null, 2);
+    return JSON.stringify({ ...data, fixedAfterInstallmentsMigrated: true, fixedIncomeYearMigrated: true }, null, 2);
   }, [data]);
 
   const importBackup = useCallback(
@@ -754,6 +831,7 @@ export function useFinanceStore() {
 
   return {
     data,
+    isStorageReady,
     addTransaction,
     updateTransaction,
     toggleTransactionPaid,

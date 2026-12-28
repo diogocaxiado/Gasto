@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Pencil, Plus, Receipt, Settings2, Trash2, X } from 'lucide-react';
+import { AlertCircle, Pencil, Plus, Receipt, Settings2, Trash2, X } from 'lucide-react';
 import { CARD_BRANDS } from '../constants';
 import type { CardBrandId, SavedCardConfig } from '../types';
 import { BankLogo } from './BankLogo';
@@ -23,8 +23,37 @@ export function SavedCardsPanel({
   const [label, setLabel] = useState('');
   const [closingDay, setClosingDay] = useState('');
   const [dueDay, setDueDay] = useState('');
+  const [showValidation, setShowValidation] = useState(false);
+
+  const fieldErrors: Record<string, string> = {};
+  if (!label.trim()) fieldErrors['cfg-card-label'] = 'Informe o nome do cartão.';
+  for (const [id, value] of [
+    ['cfg-closing', closingDay],
+    ['cfg-due', dueDay]
+  ]) {
+    if (value !== '') {
+      const day = Number(value);
+      if (!Number.isInteger(day) || day < 1 || day > 31) {
+        fieldErrors[id] = 'Informe um dia entre 1 e 31.';
+      }
+    }
+  }
+
+  const fieldError = (id: string) =>
+    showValidation && fieldErrors[id] ? (
+      <span id={`${id}-error`} className="field-validation-error" role="alert">
+        <AlertCircle size={14} aria-hidden="true" />
+        <span>{fieldErrors[id]}</span>
+      </span>
+    ) : null;
+
+  const validationProps = (id: string) => ({
+    'aria-invalid': Boolean(showValidation && fieldErrors[id]),
+    'aria-describedby': showValidation && fieldErrors[id] ? `${id}-error` : undefined
+  });
 
   const resetForm = () => {
+    setShowValidation(false);
     setFormOpen(false);
     setEditingId(null);
     setBrand('nubank');
@@ -34,6 +63,7 @@ export function SavedCardsPanel({
   };
 
   const handleStartEdit = (card: SavedCardConfig) => {
+    setShowValidation(false);
     setEditingId(card.id);
     setBrand(card.brand);
     setLabel(card.label);
@@ -44,6 +74,14 @@ export function SavedCardsPanel({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    setShowValidation(true);
+    const firstInvalid = Object.keys(fieldErrors)[0];
+    if (firstInvalid) {
+      const input = document.getElementById(firstInvalid);
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     const brandInfo = CARD_BRANDS.find((b) => b.id === brand);
     const finalLabel = label.trim() || brandInfo?.name || 'Cartão';
     const parsedClosing = Number.parseInt(closingDay, 10);
@@ -83,7 +121,7 @@ export function SavedCardsPanel({
       </div>
 
       {formOpen && (
-        <form className="inline-card-form" onSubmit={handleSubmit}>
+        <form className="inline-card-form" onSubmit={handleSubmit} noValidate>
           <div className="form-group">
             <label>Bandeira / Banco</label>
             <div className="brand-grid">
@@ -106,9 +144,13 @@ export function SavedCardsPanel({
 
           <div className="form-row">
             <div className="form-group flex-1">
-              <label htmlFor="cfg-card-label">Nome do cartão</label>
+              <label htmlFor="cfg-card-label">
+                Nome do cartão <span className="required-mark" aria-hidden="true">*</span>
+                <span className="required-text"> (obrigatório)</span>
+              </label>
               <input
                 id="cfg-card-label"
+                {...validationProps('cfg-card-label')}
                 type="text"
                 placeholder="Ex: Cartão virtual, Físico..."
                 value={label}
@@ -116,11 +158,13 @@ export function SavedCardsPanel({
                 required
                 autoFocus
               />
+              {fieldError('cfg-card-label')}
             </div>
             <div className="form-group w-28">
               <label htmlFor="cfg-closing">Fecha dia</label>
               <input
                 id="cfg-closing"
+                {...validationProps('cfg-closing')}
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -129,11 +173,13 @@ export function SavedCardsPanel({
                 value={closingDay}
                 onChange={(e) => setClosingDay(e.target.value)}
               />
+              {fieldError('cfg-closing')}
             </div>
             <div className="form-group w-28">
               <label htmlFor="cfg-due">Vence dia</label>
               <input
                 id="cfg-due"
+                {...validationProps('cfg-due')}
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -142,6 +188,7 @@ export function SavedCardsPanel({
                 value={dueDay}
                 onChange={(e) => setDueDay(e.target.value)}
               />
+              {fieldError('cfg-due')}
             </div>
           </div>
 

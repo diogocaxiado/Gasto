@@ -17,7 +17,11 @@ import {
   ShieldCheck,
   ShoppingBag
 } from 'lucide-react';
-import { BackupModal } from './components/BackupModal';
+import { flushSync } from 'react-dom';
+import { BackupModal, downloadBackupFile } from './components/BackupModal';
+import { CopyFixedIncomeModal } from './components/CopyFixedIncomeModal';
+import { getMissingFixedIncome, type CopyIncomeAdjustments } from './utils/copyFixedIncome';
+import { DriveConflictModal } from './components/DriveConflictModal';
 import { CreditCardList } from './components/CreditCardList';
 import { DatePickerInput } from './components/DatePickerInput';
 import { EntryModal, type ModalMode } from './components/EntryModal';
@@ -49,6 +53,7 @@ const WELCOME_SEEN_KEY = 'gasto_seen_welcome_v1';
 export function App() {
   const {
     data,
+    isStorageReady,
     addTransaction,
     updateTransaction,
     toggleTransactionPaid,
@@ -70,7 +75,8 @@ export function App() {
 
   const drive = useGoogleDriveSync({
     data,
-    onApplyRemoteData: replaceAllData
+    onApplyRemoteData: replaceAllData,
+    storageReady: isStorageReady
   });
 
   const { canInstall, promptInstall } = usePWAInstall();
@@ -90,6 +96,7 @@ export function App() {
   const [editingCard, setEditingCard] = useState<CreditCardEntry | null>(null);
   const [preselectedCardConfig, setPreselectedCardConfig] = useState<SavedCardConfig | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [copyIncomeOpen, setCopyIncomeOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: 'transaction'; id: string; title: string; relatedCount: number }
@@ -387,6 +394,11 @@ export function App() {
       deleteSavedCard(pendingDelete.id);
       showToast('Cartão configurado removido.');
     } else {
+      if (drive.busy) {
+        setPendingDelete(null);
+        showToast('Aguarde a sincronização terminar para desconectar.');
+        return;
+      }
       drive.disconnect();
       replaceAllData(EMPTY_FINANCE_DATA);
       setBackupOpen(false);
@@ -405,12 +417,22 @@ export function App() {
   };
 
   const handleCopyPreviousIncome = () => {
-    const count = copyRecurringIncomeFromPreviousMonth(month);
-    if (count > 0) {
-      showToast(`${count} entrada(s) fixa(s) copiada(s)!`);
-    } else {
-      showToast('Nenhuma entrada fixa nova encontrada no mês anterior.');
-    }
+    setCopyIncomeOpen(true);
+  };
+
+  const handleConfirmCopyIncome = (keys: string[], adjustments: CopyIncomeAdjustments) => {
+    let count = 0;
+    flushSync(() => {
+      count = copyRecurringIncomeFromPreviousMonth(month, keys, adjustments);
+    });
+    setCopyIncomeOpen(false);
+    showToast(
+      count > 0
+        ? count === 1
+          ? '1 item de entrada copiado!'
+          : `${count} itens de entrada copiados!`
+        : 'Nenhuma entrada nova encontrada no mês anterior.'
+    );
   };
 
   const handleDismissWelcome = () => {
@@ -677,7 +699,7 @@ export function App() {
               <SavedCardsPanel
                 savedCards={data.savedCards ?? []}
                 onSaveCardConfig={(config, editingId) => {
-                  upsertSavedCard(config, editingId);
+                  upsertSavedCard(config, editingId, month);
                   showToast(editingId ? 'Cartão atualizado.' : 'Cartão configurado.');
                 }}
                 onDeleteSavedCard={handleRequestDeleteSavedCard}
@@ -785,6 +807,8 @@ export function App() {
           status: drive.status,
           statusMessage: drive.statusMessage,
           lastSyncAt: drive.lastSyncAt,
+          busy: drive.busy,
+          onCheckNow: drive.checkNow,
           onConnect: drive.connect,
           onSwitchAccount: drive.switchAccount,
           onDisconnect: () => setPendingDelete({ kind: 'disconnectGoogle' }),
@@ -979,6 +1003,29 @@ export function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {copyIncomeOpen && (
+        <CopyFixedIncomeModal
+          targetMonth={month}
+          groups={getMissingFixedIncome(data.transactions, month)}
+          onClose={() => setCopyIncomeOpen(false)}
+          onConfirm={handleConfirmCopyIncome}
+        />
+      )}
+
+      {drive.conflict && (
+        <DriveConflictModal
+          conflict={drive.conflict}
+          local={data}
+          email={drive.connectedEmail}
+          busy={drive.busy}
+          status={drive.status}
+          statusMessage={drive.statusMessage}
+          onResolve={(choice) => void drive.resolveConflict(choice)}
+          onSwitchAccount={() => void drive.switchAccount()}
+          onExport={() => downloadBackupFile(exportBackup())}
+        />
       )}
 
       <PrivacyModal isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} />

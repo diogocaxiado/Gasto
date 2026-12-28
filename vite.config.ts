@@ -20,7 +20,8 @@ export default defineConfig({
         'cards/itau.jpg',
         'cards/mercadopago.jpg',
         'cards/nubank.jpg',
-        'cards/picpay.jpg'
+        'cards/picpay.jpg',
+        'cards/santander.jpg'
       ],
       manifest: {
         name: 'Gasto — Controle Financeiro',

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowUpCircle, CalendarClock, Copy, CreditCard, Layers, Plus, ShoppingBag, Trash2, Utensils, X } from 'lucide-react';
+import { AlertCircle, ArrowUpCircle, CalendarClock, Copy, CreditCard, Layers, Plus, ShoppingBag, Trash2, Utensils, X } from 'lucide-react';
 import { CARD_BRANDS, CATEGORIES_BY_TYPE } from '../constants';
 import type {
   CardBrandId,
@@ -94,6 +94,7 @@ export function EntryForm({
   const [subInstCurrent, setSubInstCurrent] = useState(1);
   const [subInstTotal, setSubInstTotal] = useState(1);
   const [subRecurring, setSubRecurring] = useState(false);
+  const [subHasInstallment, setSubHasInstallment] = useState(false);
   const [vrDailyText, setVrDailyText] = useState('');
   const [vrDaysText, setVrDaysText] = useState(() => String(countWeekdaysInMonth(month)));
 
@@ -105,7 +106,7 @@ export function EntryForm({
     : 1;
   const parsedVrDays = Number.parseInt(vrDaysText, 10);
   const vrDays = Number.isFinite(parsedVrDays) ? Math.max(1, Math.min(31, parsedVrDays)) : 1;
-  const [error, setError] = useState<string | null>(null);
+  const [showValidation, setShowValidation] = useState(false);
 
   const importableCards = useMemo(() => {
     const normalizedLabel = cardLabel.trim().toLowerCase();
@@ -126,7 +127,7 @@ export function EntryForm({
     : importableCards[0]?.id ?? '';
 
   const resetToEmpty = (targetMode: ModalMode) => {
-    setError(null);
+    setShowValidation(false);
     setMode(targetMode);
     setTitle('');
     setAmountText('');
@@ -150,12 +151,13 @@ export function EntryForm({
     setSubInstCurrent(1);
     setSubInstTotal(1);
     setSubRecurring(false);
+    setSubHasInstallment(false);
     setVrDailyText('');
     setVrDaysText(String(countWeekdaysInMonth(month)));
   };
 
   useEffect(() => {
-    setError(null);
+    setShowValidation(false);
 
     if (editingTransaction) {
       setMode(editingTransaction.type);
@@ -168,6 +170,10 @@ export function EntryForm({
       setPaid(editingTransaction.paid);
       setUseVR(Boolean(editingTransaction.useVR));
       setSubItems(editingTransaction.subItems ?? []);
+      setSubHasInstallment(false);
+      setSubRecurring(false);
+      setSubInstCurrent(1);
+      setSubInstTotal(1);
       setSubTitle('');
       setSubAmountText('');
       setVrDailyText(
@@ -208,7 +214,7 @@ export function EntryForm({
 
   const handleModeChange = (nextMode: ModalMode) => {
     if (isEditing) return;
-    setError(null);
+    setShowValidation(false);
     setMode(nextMode);
     if (nextMode !== 'card') {
       setCategory(CATEGORIES_BY_TYPE[nextMode][0]);
@@ -234,7 +240,7 @@ export function EntryForm({
         title: subTitle.trim(),
         amount: subAmount,
         installment:
-          !subRecurring && totalInst > 1
+          !subRecurring && subHasInstallment && totalInst > 1
             ? { current: currentInst, total: totalInst }
             : undefined,
         recurring: subRecurring || undefined
@@ -248,6 +254,7 @@ export function EntryForm({
     setSubInstCurrent(1);
     setSubInstTotal(1);
     setSubRecurring(false);
+    setSubHasInstallment(false);
   };
 
   const handleRemoveSubItem = (id: string) => {
@@ -259,15 +266,73 @@ export function EntryForm({
     }
   };
 
+  const fieldErrors: Record<string, string> = {};
+  const parsedAmount = parseAmountInput(amountText);
+  if (mode !== 'card' && !title.trim()) {
+    fieldErrors['tx-title'] =
+      mode === 'income'
+        ? 'Informe a descrição da entrada.'
+        : mode === 'monthly'
+          ? 'Informe o nome do gasto mensal.'
+          : 'Informe a descrição do gasto.';
+  }
+  if (parsedAmount <= 0) {
+    fieldErrors[mode === 'card' ? 'card-amount' : 'tx-amount'] = amountText.trim()
+      ? 'Informe um valor maior que zero.'
+      : mode === 'card'
+        ? 'Informe o valor da fatura.'
+        : 'Informe o valor do lançamento.';
+  }
+  if (mode === 'card') {
+    for (const [id, value] of [
+      ['card-closing', closingDay],
+      ['card-due', dueDay]
+    ]) {
+      if (value !== '') {
+        const day = Number(value);
+        if (!Number.isInteger(day) || day < 1 || day > 31) {
+          fieldErrors[id] = 'Informe um dia entre 1 e 31.';
+        }
+      }
+    }
+  }
+
+  const visibleErrors: Record<string, string> = showValidation ? fieldErrors : {};
+  const errorCount = Object.keys(visibleErrors).length;
+
+  const validationProps = (id: string) => ({
+    'aria-invalid': Boolean(visibleErrors[id]),
+    'aria-describedby': visibleErrors[id] ? `${id}-error` : undefined
+  });
+
+  const fieldError = (id: string) =>
+    visibleErrors[id] ? (
+      <span id={`${id}-error`} className="field-validation-error">
+        <AlertCircle size={14} aria-hidden="true" />
+        <span>{visibleErrors[id]}</span>
+      </span>
+    ) : null;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setShowValidation(true);
 
-    const amount = parseAmountInput(amountText);
-    if (amount <= 0) {
-      setError('Informe um valor numérico válido maior que zero (ex: 590,00).');
+    const firstInvalid = [
+      'tx-title',
+      'tx-amount',
+      'card-closing',
+      'card-due',
+      'card-amount'
+    ].find((id) => fieldErrors[id]);
+
+    if (firstInvalid) {
+      const input = document.getElementById(firstInvalid);
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+
+    const amount = parseAmountInput(amountText);
 
     if (mode === 'card') {
       const brandInfo = CARD_BRANDS.find((b) => b.id === brand);
@@ -306,11 +371,6 @@ export function EntryForm({
       );
       if (!isEditing) resetToEmpty(mode);
       onSuccess?.();
-      return;
-    }
-
-    if (!title.trim()) {
-      setError('Informe uma descrição para o lançamento.');
       return;
     }
 
@@ -391,7 +451,10 @@ export function EntryForm({
         </div>
       )}
 
-      <form className="entry-form" onSubmit={handleSubmit}>
+      <form className="entry-form" onSubmit={handleSubmit} noValidate>
+        <p className="form-required-note">
+          Campos marcados com <span className="required-mark" aria-hidden="true">*</span> são obrigatórios.
+        </p>
         {mode === 'card' ? (
           <div className="entry-form-columns">
             <div className="form-col">
@@ -534,6 +597,7 @@ export function EntryForm({
                   <label htmlFor="card-closing">Fecha dia</label>
                   <input
                     id="card-closing"
+                    {...validationProps('card-closing')}
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -542,11 +606,13 @@ export function EntryForm({
                     value={closingDay}
                     onChange={(e) => setClosingDay(e.target.value)}
                   />
+                  {fieldError('card-closing')}
                 </div>
                 <div className="form-group flex-1">
                   <label htmlFor="card-due">Vence dia</label>
                   <input
                     id="card-due"
+                    {...validationProps('card-due')}
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -555,13 +621,17 @@ export function EntryForm({
                     value={dueDay}
                     onChange={(e) => setDueDay(e.target.value)}
                   />
+                  {fieldError('card-due')}
                 </div>
               </div>
 
               <div className="form-group">
-                <label htmlFor="card-amount">Valor da fatura (R$)</label>
+                <label htmlFor="card-amount">
+                  Valor da fatura (R$)<span className="required-mark" aria-hidden="true"> *</span>
+                </label>
                 <input
                   id="card-amount"
+                  {...validationProps('card-amount')}
                   type="text"
                   inputMode="numeric"
                   placeholder="R$ 0,00"
@@ -570,6 +640,7 @@ export function EntryForm({
                   required
                   autoFocus={autoFocusAmountOrTitle && Boolean(preselectedCardConfig || editingCard)}
                 />
+                {fieldError('card-amount')}
               </div>
 
               <div className="form-group">
@@ -617,9 +688,11 @@ export function EntryForm({
                     : mode === 'monthly'
                       ? 'Nome do plano ou gasto mensal'
                       : 'Descrição do gasto ocasional'}
+                  <span className="required-mark" aria-hidden="true"> *</span>
                 </label>
                 <input
                   id="tx-title"
+                  {...validationProps('tx-title')}
                   type="text"
                   placeholder={
                     mode === 'income'
@@ -633,13 +706,17 @@ export function EntryForm({
                   required
                   autoFocus={autoFocusAmountOrTitle}
                 />
+                {fieldError('tx-title')}
               </div>
 
               <div className="form-row">
                 <div className="form-group flex-1">
-                  <label htmlFor="tx-amount">Valor (R$)</label>
+                  <label htmlFor="tx-amount">
+                    Valor (R$)<span className="required-mark" aria-hidden="true"> *</span>
+                  </label>
                   <input
                     id="tx-amount"
+                    {...validationProps('tx-amount')}
                     type="text"
                     inputMode="numeric"
                     placeholder="R$ 0,00"
@@ -647,6 +724,7 @@ export function EntryForm({
                     onChange={(e) => setAmountText(formatCurrencyInput(e.target.value))}
                     required
                   />
+                  {fieldError('tx-amount')}
                 </div>
 
                 <div className="form-group">
@@ -857,7 +935,26 @@ export function EntryForm({
                   </div>
 
                   <div className="subitem-options-row">
-                    {!subRecurring && (
+                    <button
+                      type="button"
+                      aria-pressed={subHasInstallment}
+                      className={`subitem-fixo-btn ${subHasInstallment ? 'active' : ''}`}
+                      onClick={() => {
+                        if (subHasInstallment) {
+                          setSubHasInstallment(false);
+                          setSubInstCurrent(1);
+                          setSubInstTotal(1);
+                        } else {
+                          setSubHasInstallment(true);
+                          setSubRecurring(false);
+                          setSubInstCurrent(1);
+                          setSubInstTotal(2);
+                        }
+                      }}
+                    >
+                      {subHasInstallment ? '✓ Parcelado' : 'Parcelar'}
+                    </button>
+                    {subHasInstallment && !subRecurring && (
                       <div className="subitem-inst-group">
                         <span>Parcela</span>
                         <NumberStepper
@@ -886,11 +983,22 @@ export function EntryForm({
                     <button
                       type="button"
                       className={`subitem-fixo-btn ${subRecurring ? 'active' : ''}`}
-                      onClick={() => setSubRecurring((prev) => !prev)}
+                      onClick={() => {
+                        setSubRecurring((prev) => !prev);
+                        setSubHasInstallment(false);
+                        setSubInstCurrent(1);
+                        setSubInstTotal(1);
+                      }}
                     >
                       {subRecurring ? '✓ Fixo todo mês' : 'Fixo todo mês'}
                     </button>
                   </div>
+
+                  {(subRecurring || subItems.some((sub) => sub.recurring)) && (
+                    <p className="installment-hint">
+                      Itens fixos são lançados mensalmente por 12 meses, incluindo a virada do ano.
+                    </p>
+                  )}
 
                   {subItems.length > 0 && (
                     <ul className="subitems-form-list">
@@ -1017,10 +1125,18 @@ export function EntryForm({
           </div>
         )}
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
+        {errorCount > 0 && (
+          <div className="form-validation-summary" role="alert">
+            <AlertCircle size={18} aria-hidden="true" />
+            <div>
+              <strong>Confira os campos destacados</strong>
+              <span>
+                {errorCount === 1
+                  ? 'Corrija o campo indicado para salvar o lançamento.'
+                  : `Corrija os ${errorCount} campos indicados para salvar o lançamento.`}
+              </span>
+            </div>
+          </div>
         )}
 
         <div className="form-actions">

@@ -169,7 +169,7 @@ export async function findDriveAppDataFile(accessToken: string): Promise<DriveFi
 
 export async function downloadDriveAppData(
   accessToken: string
-): Promise<{ fileId: string; data: FinanceData; modifiedTime?: string } | null> {
+): Promise<{ fileId: string; data: FinanceData; modifiedTime?: string; content: string } | null> {
   const file = await findDriveAppDataFile(accessToken);
   if (!file) return null;
 
@@ -195,7 +195,8 @@ export async function downloadDriveAppData(
   return {
     fileId: file.id,
     data: sanitized,
-    modifiedTime: file.modifiedTime
+    modifiedTime: file.modifiedTime,
+    content: JSON.stringify(raw)
   };
 }
 
