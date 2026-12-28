@@ -29,7 +29,7 @@ import { PrivacyModal } from './components/PrivacyModal';
 import { SavedCardsPanel } from './components/SavedCardsPanel';
 import { StatementList } from './components/StatementList';
 import { SummaryCard } from './components/SummaryCard';
-import { WelcomeScreen } from './components/WelcomeScreen';
+import { HelpModal, WelcomeScreen } from './components/WelcomeScreen';
 import { TransactionList } from './components/TransactionList';
 import { CARD_BRANDS } from './constants';
 import { useFinanceStore } from './hooks/useFinanceStore';
@@ -98,6 +98,7 @@ export function App() {
   const [backupOpen, setBackupOpen] = useState(false);
   const [copyIncomeOpen, setCopyIncomeOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: 'transaction'; id: string; title: string; relatedCount: number }
     | { kind: 'card'; id: string; title: string }
@@ -516,7 +517,7 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
-              onClick={() => setShowWelcome(true)}
+              onClick={() => setHelpOpen(true)}
               aria-label="Como funciona o app"
               title="Como funciona"
             >
@@ -1027,6 +1028,12 @@ export function App() {
           onExport={() => downloadBackupFile(exportBackup())}
         />
       )}
+
+      <HelpModal
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onOpenPrivacy={() => setPrivacyOpen(true)}
+      />
 
       <PrivacyModal isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} />
 

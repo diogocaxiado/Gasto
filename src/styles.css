@@ -2510,8 +2510,23 @@ input[type='number'] {
   color: var(--accent);
 }
 
-.privacy-sheet {
+.privacy-sheet,
+.help-sheet {
   max-width: 620px !important;
+}
+
+.welcome-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.welcome-embedded .welcome-hero h1 {
+  font-size: 1.2rem;
+}
+
+.welcome-embedded .submit-btn {
+  width: 100%;
 }
 
 .privacy-modal-title {
